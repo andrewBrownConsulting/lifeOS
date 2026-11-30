@@ -16,10 +16,13 @@ class MockImmich:
         self.stacks = {}
         self.events = []
         self.fail_upload = False
+        self.fail_upload_names = set()
+        self.fail_stack = 0
         self.trash_days = 30
+        self.trash_enabled = True
         self.lock = threading.Lock()
 
-    def add_asset(self, path, created_at, stack_id=None, created=None):
+    def add_asset(self, path, created_at, stack_id=None, created=None, exif=None):
         data = open(path, "rb").read()
         aid = str(uuid.uuid4())
         self.blobs[aid] = data
@@ -27,7 +30,7 @@ class MockImmich:
             "id": aid, "type": "IMAGE", "originalFileName": path.name, "originalMimeType": "image/x-adobe-dng",
             "fileCreatedAt": created_at, "localDateTime": created_at, "createdAt": created or created_at,
             "isTrashed": False, "checksum": base64.b64encode(hashlib.sha1(data).digest()).decode(),
-            "exifInfo": {"make": "OnePlus", "model": "OnePlus 6 IMX371"}, "stack": None,
+            "exifInfo": exif if exif is not None else {"make": "OnePlus", "model": "OnePlus 6 IMX371"}, "stack": None,
         }
         return aid
 
@@ -40,7 +43,8 @@ class MockImmich:
 
     def stack_dto(self, sid):
         s = self.stacks[sid]
-        return {"id": sid, "primaryAssetId": s["primaryAssetId"], "assets": [self.assets[a] for a in s["assetIds"]]}
+        return {"id": sid, "primaryAssetId": s["primaryAssetId"],
+                "assets": [self.assets[a] for a in s["assetIds"] if not self.assets[a]["isTrashed"]]}
 
     def names(self):
         return [e[0] for e in self.events]
@@ -68,6 +72,8 @@ class MockImmich:
                 if self.headers.get("x-api-key") != "test-key":
                     return self._send(401, {"message": "unauthorized"})
                 p = self.path.split("?")[0]
+                if p == "/api/server/features":
+                    return self._send(200, {"trash": mock.trash_enabled, "search": True})
                 if p == "/api/server/config":
                     return self._send(200, {"trashDays": mock.trash_days})
                 if m := re.fullmatch(r"/api/stacks/([\w-]+)", p):
@@ -76,6 +82,8 @@ class MockImmich:
                     mock.events.append(("download", m.group(1)))
                     return self._send(200, raw=mock.blobs[m.group(1)], ctype="application/octet-stream")
                 if m := re.fullmatch(r"/api/assets/([\w-]+)", p):
+                    if m.group(1) not in mock.assets:
+                        return self._send(404, {"message": "not found"})
                     return self._send(200, mock.assets[m.group(1)])
                 return self._send(404, {"message": "not found"})
 
@@ -88,7 +96,7 @@ class MockImmich:
                     hint = (q.get("originalFileName") or "").lower()
                     items = [a for a in mock.assets.values() if not a["isTrashed"] and hint in a["originalFileName"].lower()]
                     size, page = q.get("size", 250), q.get("page", 1)
-                    chunk = items[(page - 1) * size: page * size]
+                    chunk = [{**a, "stack": None} for a in items[(page - 1) * size: page * size]]
                     nxt = str(page + 1) if page * size < len(items) else None
                     return self._send(200, {"albums": {"items": []}, "assets": {
                         "total": len(items), "count": len(chunk), "items": chunk, "facets": [], "nextPage": nxt}})
@@ -103,7 +111,7 @@ class MockImmich:
                             data, fname = part.get_payload(decode=True), part.get_filename()
                         else:
                             fields[name] = part.get_content()
-                    if mock.fail_upload:
+                    if mock.fail_upload or fname in mock.fail_upload_names:
                         mock.events.append(("upload-failed", fname))
                         return self._send(500, {"message": "boom"})
                     if not data or "fileCreatedAt" not in fields or "fileModifiedAt" not in fields:
@@ -125,6 +133,10 @@ class MockImmich:
                     return self._send(201, {"id": aid, "status": "created"})
                 if self.path == "/api/stacks":
                     ids = json.loads(body)["assetIds"]
+                    if mock.fail_stack:
+                        mock.fail_stack -= 1
+                        mock.events.append(("stack-failed", ids))
+                        return self._send(500, {"message": "boom"})
                     sid = mock.make_stack(ids)
                     mock.events.append(("stack", ids))
                     return self._send(201, mock.stack_dto(sid))
@@ -136,7 +148,7 @@ class MockImmich:
                 body = json.loads(self._body() or b"{}")
                 if self.path == "/api/assets":
                     mock.events.append(("trash", list(body["ids"]), body.get("force")))
-                    if body.get("force") or mock.trash_days <= 0:
+                    if body.get("force") or mock.trash_days <= 0 or not mock.trash_enabled:
                         mock.events.append(("PERMANENT-DELETE", list(body["ids"])))
                     for a in body["ids"]:
                         mock.assets[a]["isTrashed"] = True

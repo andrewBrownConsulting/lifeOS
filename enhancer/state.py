@@ -2,6 +2,8 @@ import json
 import sqlite3
 import time
 
+FINAL = ("done",)
+
 
 class State:
     def __init__(self, path):
@@ -13,16 +15,22 @@ class State:
         self.db.commit()
 
     def get(self, key):
-        row = self.db.execute("select status, attempts, next_try, outputs from bursts where key=?", (key,)).fetchone()
+        row = self.db.execute("select status, attempts, next_try, outputs, frames from bursts where key=?",
+                              (key,)).fetchone()
         if not row:
             return None
-        return {"status": row[0], "attempts": row[1], "next_try": row[2], "outputs": json.loads(row[3] or "{}")}
+        return {"status": row[0], "attempts": row[1], "next_try": row[2], "outputs": json.loads(row[3] or "{}"),
+                "frames": json.loads(row[4] or "[]")}
 
-    def due(self, key):
+    def due(self, key, dry_run=False):
         row = self.get(key)
         if row is None:
             return True
-        return row["status"] == "failed" and row["next_try"] <= time.time()
+        if row["status"] in FINAL:
+            return False
+        if row["status"] == "dry-run":
+            return not dry_run
+        return row["next_try"] <= time.time()
 
     def set(self, key, status, frames=None, error=None, outputs=None, retry_after=None):
         prev = self.get(key) or {"attempts": 0, "outputs": {}}
@@ -37,6 +45,9 @@ class State:
              json.dumps({**prev["outputs"], **(outputs or {})}), time.time()),
         )
         self.db.commit()
+
+    def with_status(self, status):
+        return [r[0] for r in self.db.execute("select key from bursts where status=?", (status,)).fetchall()]
 
     def rows(self):
         return self.db.execute("select key, status, attempts, error from bursts order by updated").fetchall()

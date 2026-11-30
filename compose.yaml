@@ -12,10 +12,12 @@ services:
       IMMICH_URL: ${IMMICH_URL:-http://192.168.1.158:2283}
       POLL_SECONDS: ${POLL_SECONDS:-300}
       DRY_RUN: ${DRY_RUN:-false}
+      MIN_FREE_MB: ${MIN_FREE_MB:-4000}
       DATA_DIR: /data
     volumes:
       - ./data:/data
     mem_limit: 4500m
     memswap_limit: 4500m
     cpus: 4
+    oom_score_adj: 1000
     network_mode: host

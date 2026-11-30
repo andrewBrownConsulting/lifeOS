@@ -9,14 +9,16 @@ Colour is not calibrated yet: `config/color.json` holds a placeholder ColorMatri
     ./deploy.sh            # from the Mac: rsync to ~/photo-pipeline/enhancer on 192.168.1.158, compose up
     cp .env.example .env   # on the host, set IMMICH_API_KEY, then: docker compose up -d
 
-Without `IMMICH_API_KEY` the service logs `waiting for IMMICH_API_KEY` and idles. `DRY_RUN=true` processes bursts into `data/dry-run/` without writing to Immich.
+Without `IMMICH_API_KEY` the service logs `waiting for IMMICH_API_KEY` and idles. `DRY_RUN=true` processes bursts into `data/dry-run/` without writing to Immich; they are processed for real once it is off.
+
+Safety: only stacks of `frame-NN.dng` with EXIF make/model containing `OnePlus 6` count as bursts (a lone unstacked `frame-01.dng` after 6 h). Originals go to the Immich trash only after both uploads and the stack are confirmed, and only while Immich's trash feature is on. A burst starts only when the host has `MIN_FREE_MB` (4000) available; the container has `oom_score_adj` 1000 so the kernel kills it before Immich. One run at a time (`data/enhancer.lock`); an interrupted burst resumes where it stopped without re-uploading.
 
 API key permissions: `asset.read`, `asset.download`, `asset.upload`, `asset.delete`, `stack.read`, `stack.create`.
 
 One-off and local commands:
 
-    docker compose run --rm photo-enhancer python -m enhancer once
-    docker compose run --rm photo-enhancer python -m enhancer status
+    docker compose exec photo-enhancer python -m enhancer once
+    docker compose exec photo-enhancer python -m enhancer status
     docker compose run --rm -v $PWD/in:/in photo-enhancer python -m enhancer enhance /in/frame-*.dng --out /in/out
 
 ## Tests

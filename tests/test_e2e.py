@@ -1,3 +1,4 @@
+import fcntl
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -31,9 +32,26 @@ def burst(mock, frames, stacked=True, created=UPLOADED):
     return ids
 
 
-def service(mock, tmp_path, **kw):
+class Killed(BaseException):
+    pass
+
+
+def service(mock, tmp_path, mem=lambda: None, **kw):
     cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", **kw)
-    return Service(cfg, now=LATER)
+    return Service(cfg, now=LATER, mem_available=mem)
+
+
+def retry_now(svc):
+    svc.state.db.execute("update bursts set next_try=0")
+    svc.state.db.commit()
+
+
+def uploads(mock, suffix):
+    return [e for e in mock.events if e[0] == "upload" and e[1].endswith(suffix)]
+
+
+def trashes(mock):
+    return [e for e in mock.events if e[0] == "trash"]
 
 
 def test_happy_path_uploads_stacks_then_trashes(mock, frames, tmp_path):
@@ -87,7 +105,8 @@ def test_disabled_trash_refuses_to_delete(mock, frames, tmp_path):
 
 def test_single_unstacked_frame(mock, frames, tmp_path):
     ids = burst(mock, frames[:1], stacked=False)
-    res = service(mock, tmp_path).run_once()
+    assert service(mock, tmp_path).run_once() == {}
+    res = service(mock, tmp_path, lone_settle_seconds=600).run_once()
     assert list(res.values()) == ["done"]
     assert [e for e in mock.events if e[0] == "trash"] == [("trash", ids, False)]
 
@@ -105,3 +124,122 @@ def test_dry_run_never_writes(mock, frames, tmp_path):
     assert set(mock.names()) == {"download"}
     assert not any(mock.assets[i]["isTrashed"] for i in ids)
     assert list((tmp_path / "data" / "dry-run").rglob("*.jpg"))
+
+
+def test_search_hits_carry_no_stack_but_burst_is_found(mock, frames, tmp_path):
+    ids = burst(mock, frames[:4])
+    svc = service(mock, tmp_path)
+    hits = list(svc.client.search({"originalFileName": "frame-", "size": 250}))
+    assert hits and all(h["stack"] is None for h in hits)
+    res = svc.run_once()
+    assert list(res) == [f"stack:{mock.assets[ids[0]]['stack']['id']}"]
+    assert len(uploads(mock, ".jpg")) == 1 and trashes(mock) == [("trash", ids, False)]
+
+
+def test_trash_feature_off_refuses_even_with_trash_days(mock, frames, tmp_path):
+    ids = burst(mock, frames[:2])
+    mock.trash_enabled = False
+    res = service(mock, tmp_path).run_once()
+    assert list(res.values()) == ["failed"]
+    assert trashes(mock) == [] and "PERMANENT-DELETE" not in mock.names()
+    assert not any(mock.assets[i]["isTrashed"] for i in ids)
+
+
+def test_dry_run_then_real_run_processes(mock, frames, tmp_path):
+    ids = burst(mock, frames[:2])
+    assert list(service(mock, tmp_path, dry_run=True).run_once().values()) == ["dry-run"]
+    assert service(mock, tmp_path, dry_run=True).run_once() == {}
+    assert list(service(mock, tmp_path).run_once().values()) == ["done"]
+    assert trashes(mock) == [("trash", ids, False)]
+
+
+def test_frames_without_camera_model_are_ignored(mock, frames, tmp_path):
+    ids = [mock.add_asset(p, CAPTURED, created=UPLOADED, exif={}) for p in frames[:2]]
+    mock.make_stack(ids)
+    assert service(mock, tmp_path).run_once() == {}
+    assert trashes(mock) == [] and "download" not in mock.names()
+
+
+def test_unstacked_partial_burst_waits_for_stack(mock, frames, tmp_path):
+    ids = burst(mock, frames[:3], stacked=False)
+    assert service(mock, tmp_path, lone_settle_seconds=0).run_once() == {}
+    assert trashes(mock) == [] and "download" not in mock.names()
+    assert not any(mock.assets[i]["isTrashed"] for i in ids)
+
+
+def test_low_memory_defers_without_touching_anything(mock, frames, tmp_path):
+    ids = burst(mock, frames[:2])
+    svc = service(mock, tmp_path, mem=lambda: 1000)
+    assert list(svc.run_once().values()) == ["low-memory"]
+    assert mock.events == []
+    assert svc.state.get(f"stack:{mock.assets[ids[0]]['stack']['id']}") is None
+    assert list(service(mock, tmp_path, mem=lambda: 8000).run_once().values()) == ["done"]
+
+
+def test_kill_between_upload_and_stack_resumes_without_reupload(mock, frames, tmp_path):
+    ids = burst(mock, frames[:3])
+    svc = service(mock, tmp_path)
+    svc.client.create_stack = lambda ids: (_ for _ in ()).throw(Killed())
+    with pytest.raises(Killed):
+        svc.run_once()
+    assert trashes(mock) == []
+    res = service(mock, tmp_path).run_once()
+    assert list(res.values()) == ["done"]
+    assert len(uploads(mock, ".jpg")) == 1 and len(uploads(mock, ".dng")) == 1
+    assert trashes(mock) == [("trash", ids, False)]
+    assert not any((tmp_path / "data" / "work").iterdir())
+
+
+def test_kill_after_trash_is_marked_done(mock, frames, tmp_path):
+    ids = burst(mock, frames[:2])
+    svc = service(mock, tmp_path)
+    real = svc.client.trash
+
+    def trash_then_die(asset_ids):
+        real(asset_ids)
+        raise Killed()
+
+    svc.client.trash = trash_then_die
+    with pytest.raises(Killed):
+        svc.run_once()
+    svc2 = service(mock, tmp_path)
+    assert svc2.run_once() == {}
+    key = f"stack:{mock.assets[ids[0]]['stack']['id']}"
+    assert svc2.state.get(key)["status"] == "done"
+    assert not any((tmp_path / "data" / "work").iterdir())
+
+
+def test_second_upload_fails_then_retry_leaves_no_orphan_jpeg(mock, frames, tmp_path):
+    ids = burst(mock, frames[:2])
+    mock.fail_upload_names = {"PhoneOS-20261130-120000-merged.dng"}
+    svc = service(mock, tmp_path)
+    assert list(svc.run_once().values()) == ["failed"]
+    mock.fail_upload_names = set()
+    retry_now(svc)
+    assert list(svc.run_once().values()) == ["done"]
+    assert len(uploads(mock, ".jpg")) == 1
+    assert sum(1 for a in mock.assets.values() if a["originalFileName"].endswith(".jpg")) == 1
+    assert trashes(mock) == [("trash", ids, False)]
+
+
+def test_stack_fails_then_retry_reuses_uploads(mock, frames, tmp_path):
+    ids = burst(mock, frames[:2])
+    mock.fail_stack = 1
+    svc = service(mock, tmp_path)
+    assert list(svc.run_once().values()) == ["failed"]
+    assert trashes(mock) == []
+    retry_now(svc)
+    assert list(svc.run_once().values()) == ["done"]
+    assert len(uploads(mock, ".jpg")) == 1 and len(uploads(mock, ".dng")) == 1
+    assert "upload-duplicate" not in mock.names()
+    assert trashes(mock) == [("trash", ids, False)]
+
+
+def test_second_process_is_locked_out(mock, frames, tmp_path):
+    burst(mock, frames[:2])
+    svc = service(mock, tmp_path)
+    with open(tmp_path / "data" / "enhancer.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert service(mock, tmp_path).run_once() == {}
+        assert mock.events == []
+    assert list(svc.run_once().values()) == ["done"]

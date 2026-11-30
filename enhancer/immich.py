@@ -35,6 +35,9 @@ class Immich:
             raise ImmichError(f"{method} {path} -> {r.status_code}: {r.text[:300]}")
         return r
 
+    def server_features(self):
+        return self._req("GET", "/server/features").json()
+
     def server_config(self):
         return self._req("GET", "/server/config").json()
 
