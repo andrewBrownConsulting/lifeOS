@@ -1,0 +1,21 @@
+services:
+  photo-enhancer:
+    build: .
+    image: photo-enhancer:latest
+    container_name: photo-enhancer
+    user: "${UID:-1000}:${GID:-1000}"
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      IMMICH_URL: ${IMMICH_URL:-http://192.168.1.158:2283}
+      POLL_SECONDS: ${POLL_SECONDS:-300}
+      DRY_RUN: ${DRY_RUN:-false}
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    mem_limit: 4500m
+    memswap_limit: 4500m
+    cpus: 4
+    network_mode: host

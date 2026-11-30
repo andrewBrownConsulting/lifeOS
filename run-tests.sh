@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+OP6=${OP6:-$HOME/photo-pipeline/in/op6.dng}
+OUT=${OUT:-$PWD/test-out}
+WORK=${WORK:-$PWD/test-out/work}
+mkdir -p "$OUT" "$WORK"
+docker build -q -t photo-enhancer:latest . >/dev/null
+run() { docker run --rm --user "$(id -u):$(id -g)" --memory 4500m --memory-swap 4500m --cpus 4 -v "$OP6":/test-input/op6.dng:ro -v "$OUT":/out -v "$WORK":/work -e TEST_OUT=/out photo-enhancer:latest nice -n 10 "$@"; }
+run python -m pytest -p no:cacheprovider -q -s tests
+run python -m tests.bench generate /work
+run python -m tests.bench run /work /out
+rm -rf "$WORK"
