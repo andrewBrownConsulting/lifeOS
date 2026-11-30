@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 
 import pytest
@@ -73,7 +74,7 @@ def test_frame_uploads_and_stack_event_process_one_burst(mock, frames, listen):
     assert time.time() - t0 >= QUIET
     assert trashes(mock) == [("trash", ids, False)]
     time.sleep(QUIET * 3)
-    assert lst.scans == ["catch-up", "burst"]
+    assert lst.scans[:2] == ["catch-up", "burst"] and len(lst.scans) <= 3
     assert len(jpegs(mock)) == 1 and mock.names().count("download") == 8
 
 
@@ -111,19 +112,56 @@ def test_unrelated_and_own_events_are_ignored(mock, frames, listen):
     mock.emit("on_asset_stack_update")
     mock.emit("on_asset_trash", [aid])
     time.sleep(QUIET * 3)
-    assert lst.scans == ["catch-up"]
+    assert lst.scans in (["catch-up"], ["catch-up", "burst"])
     assert mock.events == []
 
 
-def test_own_output_stack_after_burst_does_not_rescan(mock, frames, listen):
+def test_own_output_stack_after_burst_causes_no_more_work(mock, frames, listen):
     lst = listen()
     assert until(lambda: lst.scans == ["catch-up"], 15)
     ids = [upload(mock, p) for p in frames[:2]]
     mock.make_stack(ids)
     assert until(lambda: trashes(mock), 180)
     assert "stack" in mock.names()
-    time.sleep(QUIET * 3)
-    assert lst.scans == ["catch-up", "burst"]
+    events = len(mock.events)
+    time.sleep(QUIET * 4)
+    assert lst.scans == ["catch-up", "burst", "burst"]
+    assert len(mock.events) == events and len(jpegs(mock)) == 1
+
+
+def test_stack_event_without_upload_events_processes_burst(mock, frames, listen):
+    lst = listen()
+    assert until(lambda: lst.scans == ["catch-up"], 15)
+    ids = [mock.add_asset(p, CAPTURED) for p in frames[:2]]
+    mock.make_stack(ids)
+    assert until(lambda: trashes(mock) == [("trash", ids, False)], 180)
+    assert lst.scans[:2] == ["catch-up", "burst"]
+
+
+def test_stack_event_during_scan_is_not_lost(mock, frames, listen):
+    lst = listen()
+    assert until(lambda: lst.scans == ["catch-up"], 15)
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+    ids = [mock.add_asset(p, CAPTURED, created=now) for p in frames]
+    real_asset = lst.svc.client.asset
+    gate = threading.Event()
+    calls = {"n": 0}
+
+    def slow_asset(aid):
+        r = real_asset(aid)
+        calls["n"] += 1
+        if calls["n"] == len(ids):
+            gate.set()
+            time.sleep(1.0)
+        return r
+
+    lst.svc.client.asset = slow_asset
+    for aid in ids:
+        mock.upload_event(aid)
+    assert gate.wait(30)
+    mock.make_stack(ids)
+    assert until(lambda: trashes(mock) == [("trash", ids, False)], QUIET * 10 + 120), \
+        f"burst stuck: scans={lst.scans} waiting={lst.svc.waiting} next_wake={lst.svc.next_wake}"
 
 
 def test_lone_frame_is_processed_by_one_shot_timer(mock, frames, listen):

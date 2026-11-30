@@ -113,9 +113,9 @@ class Listener:
             self._arm_debounce()
 
     def on_stack_update(self, *_):
-        if self._waiting():
-            log.info("stack changed while frames wait; checking after %ss quiet", self.cfg.quiet_seconds)
-            self._arm_debounce()
+        self.last_relevant = time.time()
+        log.info("stack changed; checking after %ss quiet", self.cfg.quiet_seconds)
+        self._arm_debounce()
 
     def on_error(self, *args):
         if args and args[0] == "unauthorized":
