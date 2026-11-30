@@ -1,12 +1,18 @@
+import asyncio
 import base64
 import email
 import email.policy
 import hashlib
 import json
 import re
+import socket
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import socketio
+import uvicorn
 
 
 class MockImmich:
@@ -20,7 +26,27 @@ class MockImmich:
         self.fail_stack = 0
         self.trash_days = 30
         self.trash_enabled = True
+        self.refuse_socket = False
         self.lock = threading.Lock()
+        self.sio = None
+        self.uv = None
+
+    def emit(self, event, *data):
+        if self.sio:
+            asyncio.run_coroutine_threadsafe(self.sio.emit(event, data[0] if len(data) == 1 else data or None,
+                                                           room="user"), self.loop).result(5)
+
+    def kick(self):
+        async def go():
+            for sid in list(self.sio.manager.get_participants("/", "user")):
+                await self.sio.disconnect(sid[0])
+        asyncio.run_coroutine_threadsafe(go(), self.loop).result(5)
+
+    def connected(self):
+        return len(list(self.sio.manager.get_participants("/", "user"))) if self.sio else 0
+
+    def upload_event(self, aid):
+        self.emit("on_upload_success", {k: v for k, v in self.assets[aid].items() if k != "stack"})
 
     def add_asset(self, path, created_at, stack_id=None, created=None, exif=None):
         data = open(path, "rb").read()
@@ -34,11 +60,13 @@ class MockImmich:
         }
         return aid
 
-    def make_stack(self, ids):
+    def make_stack(self, ids, emit=True):
         sid = str(uuid.uuid4())
         self.stacks[sid] = {"id": sid, "primaryAssetId": ids[0], "assetIds": list(ids)}
         for a in ids:
             self.assets[a]["stack"] = {"id": sid, "primaryAssetId": ids[0], "assetCount": len(ids)}
+        if emit:
+            self.emit("on_asset_stack_update")
         return sid
 
     def stack_dto(self, sid):
@@ -130,6 +158,7 @@ class MockImmich:
                                         "fileCreatedAt": fields["fileCreatedAt"], "createdAt": fields["fileCreatedAt"],
                                         "isTrashed": False, "checksum": checksum, "stack": None, "exifInfo": {}}
                     mock.events.append(("upload", fname, aid, fields["fileCreatedAt"]))
+                    mock.upload_event(aid)
                     return self._send(201, {"id": aid, "status": "created"})
                 if self.path == "/api/stacks":
                     ids = json.loads(body)["assetIds"]
@@ -152,6 +181,7 @@ class MockImmich:
                         mock.events.append(("PERMANENT-DELETE", list(body["ids"])))
                     for a in body["ids"]:
                         mock.assets[a]["isTrashed"] = True
+                    mock.emit("on_asset_trash", list(body["ids"]))
                     return self._send(204)
                 return self._send(404, {"message": "not found"})
 
@@ -160,5 +190,36 @@ class MockImmich:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         return self
 
+    def start_socket(self):
+        mock = self
+        sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*", always_connect=True)
+
+        @sio.event
+        async def connect(sid, environ, auth=None):
+            if mock.refuse_socket or environ.get("HTTP_X_API_KEY") != "test-key":
+                await sio.emit("error", "unauthorized", to=sid)
+                await sio.disconnect(sid)
+                return
+            await sio.enter_room(sid, "user")
+            await sio.emit("on_server_version", {"major": 3, "minor": 4, "patch": 2}, to=sid)
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        self.socket_url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        app = socketio.ASGIApp(sio, socketio_path="/api/socket.io")
+        self.uv = uvicorn.Server(uvicorn.Config(app, log_level="warning", ws="websockets", lifespan="off"))
+        self.loop = asyncio.new_event_loop()
+        self.uv_thread = threading.Thread(target=self.loop.run_until_complete, args=(self.uv.serve(sockets=[sock]),),
+                                          daemon=True)
+        self.uv_thread.start()
+        while not self.uv.started:
+            time.sleep(0.02)
+        self.sio = self.server_sio = sio
+        return self
+
     def stop(self):
         self.server.shutdown()
+        if self.uv:
+            asyncio.run_coroutine_threadsafe(self.server_sio.shutdown(), self.loop).result(10)
+            self.uv.should_exit = True
+            self.uv_thread.join(10)

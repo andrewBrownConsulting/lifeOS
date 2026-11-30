@@ -10,7 +10,6 @@ services:
         required: false
     environment:
       IMMICH_URL: ${IMMICH_URL:-http://192.168.1.158:2283}
-      POLL_SECONDS: ${POLL_SECONDS:-300}
       DRY_RUN: ${DRY_RUN:-false}
       MIN_FREE_MB: ${MIN_FREE_MB:-4000}
       DATA_DIR: /data

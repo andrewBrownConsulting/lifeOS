@@ -112,9 +112,25 @@ def test_single_unstacked_frame(mock, frames, tmp_path):
 
 
 def test_recent_bursts_wait_to_settle(mock, frames, tmp_path):
-    burst(mock, frames[:2], created="2026-11-30T12:58:00.000Z")
-    assert service(mock, tmp_path).run_once() == {}
+    burst(mock, frames[:2], created="2026-11-30T12:59:45.000Z")
+    svc = service(mock, tmp_path)
+    assert svc.run_once() == {}
     assert mock.events == []
+    assert svc.next_wake == datetime(2026, 11, 30, 13, 0, 15, tzinfo=timezone.utc)
+
+
+def test_lone_frame_and_failed_burst_set_next_wake(mock, frames, tmp_path):
+    burst(mock, frames[:1], stacked=False, created="2026-11-30T12:30:00.000Z")
+    svc = service(mock, tmp_path)
+    assert svc.run_once() == {}
+    assert svc.waiting and svc.next_wake == datetime(2026, 11, 30, 18, 30, tzinfo=timezone.utc)
+    mock2_ids = burst(mock, frames[1:3])
+    mock.fail_upload = True
+    res = svc.run_once()
+    assert list(res.values()) == ["failed"]
+    retry = datetime.fromtimestamp(svc.state.get(next(iter(res)))["next_try"], timezone.utc)
+    assert svc.next_wake == min(retry, datetime(2026, 11, 30, 18, 30, tzinfo=timezone.utc))
+    assert not any(mock.assets[i]["isTrashed"] for i in mock2_ids)
 
 
 def test_dry_run_never_writes(mock, frames, tmp_path):
@@ -171,6 +187,7 @@ def test_low_memory_defers_without_touching_anything(mock, frames, tmp_path):
     ids = burst(mock, frames[:2])
     svc = service(mock, tmp_path, mem=lambda: 1000)
     assert list(svc.run_once().values()) == ["low-memory"]
+    assert svc.next_wake == LATER() + timedelta(seconds=300)
     assert mock.events == []
     assert svc.state.get(f"stack:{mock.assets[ids[0]]['stack']['id']}") is None
     assert list(service(mock, tmp_path, mem=lambda: 8000).run_once().values()) == ["done"]

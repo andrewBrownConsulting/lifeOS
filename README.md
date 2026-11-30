@@ -9,11 +9,17 @@ Colour is not calibrated yet: `config/color.json` holds a placeholder ColorMatri
     ./deploy.sh            # from the Mac: rsync to ~/photo-pipeline/enhancer on 192.168.1.158, compose up
     cp .env.example .env   # on the host, set IMMICH_API_KEY, then: docker compose up -d
 
+## How it notices new photos
+
+No polling. The service keeps a socket.io connection to Immich (`/api/socket.io`, `x-api-key` header) and listens for `on_upload_success` (sent once a new asset's thumbnails are made, with its EXIF) and `on_asset_stack_update` (sent with no payload whenever a stack is created, changed or deleted). A frame upload, or a stack change while frames wait, starts a `QUIET_SECONDS` (45) quiet timer; when it runs out one scan runs on a single worker thread, so the 8 uploads and the stack of one burst give one job. Other uploads, the service's own outputs and its own stack are ignored.
+
+A catch-up scan runs on every (re)connect, so uploads during downtime are found. Lone `frame-01.dng` shots, failed bursts waiting to retry and bursts younger than `SETTLE_SECONDS` (30) get a one-shot timer, recomputed by every scan. The socket reconnects with backoff (up to `RECONNECT_MAX_SECONDS`, 300). If Immich refuses it (the socket needs an API key with the `all` permission) the log says so and a catch-up scan runs every `FALLBACK_SCAN_SECONDS` (3600) instead.
+
 Without `IMMICH_API_KEY` the service logs `waiting for IMMICH_API_KEY` and idles. `DRY_RUN=true` processes bursts into `data/dry-run/` without writing to Immich; they are processed for real once it is off.
 
 Safety: only stacks of `frame-NN.dng` with EXIF make/model containing `OnePlus 6` count as bursts (a lone unstacked `frame-01.dng` after 6 h). Originals go to the Immich trash only after both uploads and the stack are confirmed, and only while Immich's trash feature is on. A burst starts only when the host has `MIN_FREE_MB` (4000) available; the container has `oom_score_adj` 1000 so the kernel kills it before Immich. One run at a time (`data/enhancer.lock`); an interrupted burst resumes where it stopped without re-uploading.
 
-API key permissions: `asset.read`, `asset.download`, `asset.upload`, `asset.delete`, `stack.read`, `stack.create`.
+API key permissions: `all`. Immich 3.4 authorises `/api/socket.io` against the `all` permission; with a narrower key (`asset.read`, `asset.download`, `asset.upload`, `asset.delete`, `stack.read`, `stack.create`) the REST calls work but the service falls back to hourly scans.
 
 One-off and local commands:
 

@@ -10,7 +10,7 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(prog="enhancer")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("serve", help="poll Immich forever")
+    sub.add_parser("serve", help="listen to Immich and process bursts as they arrive")
     sub.add_parser("once", help="process every ready burst once, then exit")
     sub.add_parser("status", help="show processed bursts")
     p = sub.add_parser("enhance", help="merge + develop local DNG frames")

@@ -3,9 +3,9 @@ import logging
 import os
 import re
 import shutil
-import time
+import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import pipeline
@@ -20,9 +20,12 @@ class Config:
     url: str
     api_key: str
     data_dir: Path
-    poll_seconds: int = 300
     dry_run: bool = False
-    settle_seconds: int = 600
+    settle_seconds: int = 30
+    quiet_seconds: float = 45
+    fallback_scan_seconds: float = 3600
+    reconnect_max_seconds: float = 300
+    low_memory_retry_seconds: int = 300
     frame_pattern: str = r"^frame-\d+\.dng$"
     name_hint: str = "frame-"
     model_match: str = "OnePlus 6"
@@ -36,9 +39,11 @@ class Config:
             url=os.environ.get("IMMICH_URL", "http://192.168.1.158:2283"),
             api_key=os.environ.get("IMMICH_API_KEY", "").strip(),
             data_dir=Path(os.environ.get("DATA_DIR", "/data")),
-            poll_seconds=int(os.environ.get("POLL_SECONDS", "300")),
             dry_run=os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes"),
-            settle_seconds=int(os.environ.get("SETTLE_SECONDS", "600")),
+            settle_seconds=int(os.environ.get("SETTLE_SECONDS", "30")),
+            quiet_seconds=float(os.environ.get("QUIET_SECONDS", "45")),
+            fallback_scan_seconds=float(os.environ.get("FALLBACK_SCAN_SECONDS", "3600")),
+            reconnect_max_seconds=float(os.environ.get("RECONNECT_MAX_SECONDS", "300")),
             frame_pattern=os.environ.get("FRAME_PATTERN", r"^frame-\d+\.dng$"),
             name_hint=os.environ.get("FRAME_NAME_HINT", "frame-"),
             model_match=os.environ.get("MODEL_MATCH", "OnePlus 6"),
@@ -90,19 +95,42 @@ class Service:
         self.state = State(cfg.data_dir / "state.sqlite")
         self.now = now or (lambda: datetime.now(timezone.utc))
         self.rx = re.compile(cfg.frame_pattern, re.I)
+        self.next_wake = None
+        self.waiting = False
 
-    def _is_frame(self, a):
-        if a.get("isTrashed") or not self.rx.match(a.get("originalFileName", "")):
-            return False
+    def _camera_matches(self, a):
         if not self.cfg.model_match:
             return True
         exif = a.get("exifInfo") or {}
         cam = f"{exif.get('make') or ''} {exif.get('model') or ''}".strip()
         return bool(cam) and self.cfg.model_match.lower() in cam.lower()
 
+    def _is_frame(self, a):
+        if a.get("isTrashed") or not self.rx.match(a.get("originalFileName", "")):
+            return False
+        return self._camera_matches(a)
+
+    def may_be_frame(self, a):
+        if not isinstance(a, dict) or not self.rx.match(a.get("originalFileName") or ""):
+            return False
+        exif = a.get("exifInfo") or {}
+        return not (exif.get("make") or exif.get("model")) or self._camera_matches(a)
+
+    def _wake_at(self, when):
+        if self.next_wake is None or when < self.next_wake:
+            self.next_wake = when
+
     def _settled(self, members, settle):
         newest = max(_parse_time(m.get("createdAt") or m["fileCreatedAt"]) for m in members)
-        return (self.now() - newest).total_seconds() >= settle
+        if (self.now() - newest).total_seconds() >= settle:
+            return True
+        self._wake_at(newest + timedelta(seconds=settle))
+        return False
+
+    def _retry_wake(self, key):
+        row = self.state.get(key)
+        if row and row["status"] not in ("done", "dry-run"):
+            self._wake_at(datetime.fromtimestamp(row["next_try"], timezone.utc))
 
     def _clusters(self, assets):
         out = []
@@ -118,6 +146,7 @@ class Service:
     def discover(self):
         body = {"originalFileName": self.cfg.name_hint, "type": "IMAGE", "withStacked": True, "withExif": True,
                 "size": 250, "order": "asc"}
+        self.next_wake, self.waiting = None, False
         seen, bursts, lone = set(), [], []
         for hit in self.client.search(body):
             if hit["id"] in seen or not self._is_frame(hit):
@@ -132,18 +161,22 @@ class Service:
             seen.update(m["id"] for m in members)
             key = f"stack:{stack['id']}"
             if not self.state.due(key, self.cfg.dry_run):
+                self._retry_wake(key)
                 continue
             if not members or not all(self._is_frame(m) for m in members):
                 log.info("skip %s: not a pure burst", key)
                 continue
             if self._settled(members, self.cfg.settle_seconds):
                 bursts.append(Burst(key, sorted(members, key=_frame_no)))
+        self.waiting = bool(lone)
         for group in self._clusters(lone):
             if len(group) != 1 or _frame_no(group[0]) != 1:
                 log.info("waiting for stack: %d unstacked frames from %s", len(group), group[0]["fileCreatedAt"])
                 continue
             key = f"asset:{group[0]['id']}"
-            if self.state.due(key, self.cfg.dry_run) and self._settled(group, self.cfg.lone_settle_seconds):
+            if not self.state.due(key, self.cfg.dry_run):
+                self._retry_wake(key)
+            elif self._settled(group, self.cfg.lone_settle_seconds):
                 bursts.append(Burst(key, group))
         return bursts
 
@@ -285,7 +318,10 @@ class Service:
             results = {}
             for burst in self.discover():
                 results[burst.key] = self.process(burst)
+                if results[burst.key] == "failed":
+                    self._retry_wake(burst.key)
                 if results[burst.key] == "low-memory":
+                    self._wake_at(self.now() + timedelta(seconds=self.cfg.low_memory_retry_seconds))
                     break
             return results
         finally:
@@ -293,16 +329,10 @@ class Service:
 
 
 def serve(cfg):
+    from .listener import Listener
+
     while not cfg.api_key:
         log.info("waiting for IMMICH_API_KEY")
-        time.sleep(max(cfg.poll_seconds, 60))
+        threading.Event().wait(60)
         cfg = Config.from_env()
-    svc = Service(cfg)
-    while True:
-        try:
-            res = svc.run_once()
-            if res:
-                log.info("poll results: %s", res)
-        except Exception:
-            log.exception("poll failed")
-        time.sleep(cfg.poll_seconds)
+    Listener(Service(cfg), cfg).run()

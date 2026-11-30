@@ -7,7 +7,7 @@ FINAL = ("done",)
 
 class State:
     def __init__(self, path):
-        self.db = sqlite3.connect(path)
+        self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.execute(
             "create table if not exists bursts (key text primary key, status text, frames text, attempts int default 0,"
             " next_try real default 0, error text, outputs text, updated real)"
