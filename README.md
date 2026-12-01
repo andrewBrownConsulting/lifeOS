@@ -1,6 +1,6 @@
 # photo-enhancer
 
-Background service for the home server. It finds PhoneOS camera bursts in Immich (stacks of `frame-NN.dng` from the OnePlus 6), aligns and merges the frames into one low-noise raw, develops it with darktable, uploads the JPEG and the merged DNG as a new stack, then permanently deletes the original frames to save space (`DELETE_FRAMES=trash` moves them to the Immich trash instead).
+Background service for the home server. It finds PhoneOS camera bursts in Immich (stacks of `frame-NN.dng` from the OnePlus 6), aligns and merges the frames into one low-noise raw, develops it with darktable, uploads the JPEG and the merged DNG as a new stack, then permanently deletes the original frames to save space (`DELETE_FRAMES=trash` moves them to the Immich trash instead, `DELETE_FRAMES=keep` leaves them alone).
 
 Colour is not calibrated yet: `config/color.json` holds a placeholder ColorMatrix. Swap it after calibrating the IMX371; the merged DNGs keep the linear raw data so old bursts can be redeveloped.
 

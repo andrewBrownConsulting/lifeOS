@@ -302,3 +302,12 @@ def test_output_trashed_before_delete_keeps_frames(mock, frames, tmp_path):
     assert list(res.values()) == ["failed"]
     assert trashes(mock) == [] and not mock.deleted
     assert not any(mock.assets[i]["isTrashed"] for i in ids)
+
+
+def test_keep_mode_leaves_frames_untouched(mock, frames, tmp_path):
+    ids = burst(mock, frames[:2])
+    res = service(mock, tmp_path, delete_frames="keep").run_once()
+    assert list(res.values()) == ["done"]
+    assert trashes(mock) == [] and not mock.deleted
+    assert not any(mock.assets[i]["isTrashed"] for i in ids)
+    assert service(mock, tmp_path, delete_frames="keep").run_once() == {}

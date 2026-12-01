@@ -243,6 +243,8 @@ class Service:
             raise RuntimeError("Immich trashDays is 0; refusing to delete originals")
 
     def _remove_frames(self, ids, outputs):
+        if self.cfg.delete_frames == "keep":
+            return "kept"
         if self.cfg.delete_frames == "trash":
             self._check_trash_is_soft()
             self.client.trash(ids)
