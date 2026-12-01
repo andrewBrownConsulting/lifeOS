@@ -247,7 +247,7 @@ class Service:
             return Path(files["jpeg"]), Path(files["dng"]), outputs.get("report") or {}
         self._check_memory()
         paths = self._download_frames(burst, work)
-        jpg, merged, report = pipeline.enhance(paths, work / "out", name)
+        jpg, merged, report = pipeline.enhance(paths, work / "out", name, gate=self._check_memory)
         report = {k: report[k] for k in ("frames", "reference", "neutral", "merge_s", "develop_s") if k in report}
         outputs["files"] = {**files, "jpeg": str(jpg), "dng": str(merged)}
         outputs["report"] = report
@@ -272,7 +272,7 @@ class Service:
         if kind == "superres":
             neutral = (outputs.get("report") or {}).get("neutral")
             path, report = pipeline.make_superres(self._download_frames(burst, work), work / "out", name,
-                                                  self.cfg.sr_scale, neutral)
+                                                  self.cfg.sr_scale, neutral, gate=self._check_memory)
         else:
             path, report = pipeline.make_upscaled(self._enhanced_jpeg(work, name, outputs), work / "out", name)
         outputs["files"] = {**files, kind: str(path)}
@@ -448,7 +448,7 @@ class Service:
             results = {}
             for burst in self.discover():
                 results[burst.key] = self.process(burst)
-                if results[burst.key] == "failed":
+                if results[burst.key] in ("failed", "partial"):
                     self._retry_wake(burst.key)
                 if results[burst.key] == "low-memory":
                     self._wake_at(self.now() + timedelta(seconds=self.cfg.low_memory_retry_seconds))

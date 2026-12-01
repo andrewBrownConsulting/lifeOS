@@ -33,6 +33,7 @@ def _compile(name):
     import openvino as ov
 
     core = ov.Core()
+    core.set_property({"CACHE_DIR": os.environ.get("OV_CACHE_DIR", "/tmp/ov-cache")})
     model = core.read_model(str(MODEL_DIR / MODELS[name]["file"]))
     model.reshape([1, 3, TILE, TILE])
     device = _device(core)

@@ -1,10 +1,12 @@
 import json
 import logging
+import multiprocessing
 import os
 import shutil
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -18,6 +20,25 @@ COLOR_CONFIG = Path(os.environ.get("COLOR_CONFIG", Path(__file__).resolve().pare
 
 def color_config():
     return json.loads(COLOR_CONFIG.read_text())
+
+
+def peak_rss_mb():
+    try:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return round(int(line.split()[1]) / 1024)
+    except OSError:
+        pass
+    return None
+
+
+def in_child(fn, *args):
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        return pool.submit(fn, *args).result()
+
+
+def _pass():
+    pass
 
 
 def read_burst(paths):
@@ -95,15 +116,16 @@ ORIENT = {2: lambda a: a[:, ::-1], 3: lambda a: a[::-1, ::-1], 4: lambda a: a[::
           8: lambda a: a[:, ::-1].transpose(1, 0, 2)}
 
 
-def develop_linear(rgb, meta, out_jpg, max_mp=None, overlap=256, quality=92):
+def develop_linear(rgb, meta, out_jpg, max_mp=None, overlap=256, quality=92, gate=_pass):
     out_jpg = Path(out_jpg)
-    max_mp = max_mp or float(os.environ.get("DT_TILE_MP", "12"))
+    max_mp = max_mp or float(os.environ.get("DT_TILE_MP", "8"))
     h, w = rgb.shape[:2]
     t0 = time.monotonic()
     tmp_dng = out_jpg.with_suffix(".tile.dng")
     tmp_jpg = out_jpg.with_suffix(".tile.jpg")
     if h * w <= max_mp * 1e6:
         try:
+            gate()
             dng.write_linear_dng(tmp_dng, rgb, **meta)
             develop(tmp_dng, out_jpg, quality)
         finally:
@@ -121,6 +143,7 @@ def develop_linear(rgb, meta, out_jpg, max_mp=None, overlap=256, quality=92):
             for j in range(nx):
                 y0, y1 = max(ys[i] - half, 0), min(ys[i + 1] + half, h)
                 x0, x1 = max(xs[j] - half, 0), min(xs[j + 1] + half, w)
+                gate()
                 dng.write_linear_dng(tmp_dng, rgb[y0:y1, x0:x1], **{**meta, "orientation": 1})
                 develop(tmp_dng, tmp_jpg, 98)
                 data = tmp_jpg.read_bytes()
@@ -180,23 +203,43 @@ def develop(in_dng, out_jpg, quality=92, style="pretty"):
         return time.monotonic() - t0
 
 
-def enhance(paths, work_dir, name):
+def enhance(paths, work_dir, name, gate=_pass):
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     out_dng = work_dir / f"{name}-merged.dng"
     out_jpg = work_dir / f"{name}-enhanced.jpg"
     report = merge_burst(paths, out_dng)
+    gate()
     report["develop_s"] = develop(out_dng, out_jpg)
     log.info("enhanced %s: %s", name, {k: v for k, v in report.items() if k != "sharpness"})
     return out_jpg, out_dng, report
 
 
-def make_superres(paths, work_dir, name, scale=2.0, neutral=None):
+def _superres_job(paths, scale, neutral, npy):
+    rgb, meta, report = superres_burst(paths, scale, neutral)
+    np.save(npy, rgb)
+    report["compute_peak_rss_mb"] = peak_rss_mb()
+    return meta, report
+
+
+def _upscale_job(src, dst, factor):
+    report = upscale.upscale_file(src, dst, factor)
+    report["compute_peak_rss_mb"] = peak_rss_mb()
+    return report
+
+
+def make_superres(paths, work_dir, name, scale=2.0, neutral=None, gate=_pass):
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     out_jpg = work_dir / f"{name}-superres.jpg"
-    rgb, meta, report = superres_burst(paths, scale, neutral)
-    report.update(develop_linear(rgb, meta, out_jpg))
+    npy = work_dir / f"{name}-superres.npy"
+    try:
+        meta, report = in_child(_superres_job, [str(p) for p in paths], scale, neutral, str(npy))
+        rgb = np.load(npy, mmap_mode="r")
+        report.update(develop_linear(rgb, meta, out_jpg, gate=gate))
+        del rgb
+    finally:
+        npy.unlink(missing_ok=True)
     log.info("superres %s: %s", name, report)
     return out_jpg, report
 
@@ -205,6 +248,6 @@ def make_upscaled(enhanced_jpg, work_dir, name, factor=2.0):
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     out_jpg = work_dir / f"{name}-upscaled.jpg"
-    report = upscale.upscale_file(enhanced_jpg, out_jpg, factor)
+    report = in_child(_upscale_job, str(enhanced_jpg), str(out_jpg), factor)
     log.info("upscaled %s: %s", name, report)
     return out_jpg, report

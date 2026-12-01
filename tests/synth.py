@@ -8,6 +8,7 @@ import numpy as np
 from enhancer import dng, merge
 
 OP6 = os.environ.get("OP6_DNG", "/test-input/op6.dng")
+HELDOUT = os.environ.get("HELDOUT_DNG", "/test-input/heldout.dng")
 BLACK, WHITE = 64, 1023
 SHOT_GAIN, READ_SD = 1.5, 4.0
 
@@ -70,9 +71,25 @@ def clean_for(out_dir, index, crop=None):
     return np.clip(warp_planes(planes, transform(planes.shape[1:], dx, dy, ang)), 0, 1)
 
 
-def truth_rgb(crop=None):
+def truth_rgb(crop=None, denoise_sigma=0.0):
     planes, _ = truth_planes(crop)
-    return np.ascontiguousarray(np.stack([planes[0], (planes[1] + planes[2]) / 2, planes[3]], -1))
+    rgb = np.ascontiguousarray(np.stack([planes[0], (planes[1] + planes[2]) / 2, planes[3]], -1))
+    return cv2.GaussianBlur(rgb, (0, 0), denoise_sigma) if denoise_sigma else rgb
+
+
+def linear_raw_truth(path=HELDOUT, downscale=2):
+    import tifffile
+
+    with tifffile.TiffFile(path) as t:
+        page = next(p for p in [t.pages[0], *(t.pages[0].pages or [])] if p.photometric == 34892)
+        codes = page.asarray()
+        lut = page.tags[50712].value if 50712 in page.tags else None
+        white = np.float32(page.tags[50717].value[0] if 50717 in page.tags else 65535)
+    lin = (np.asarray(lut, np.float32)[codes] if lut else codes.astype(np.float32)) / white
+    h, w = lin.shape[:2]
+    small = cv2.resize(lin, (w // downscale // 2 * 2, h // downscale // 2 * 2), interpolation=cv2.INTER_AREA)
+    small *= 0.9 / max(float(np.percentile(small, 99.5)), 1e-6)
+    return np.ascontiguousarray(np.clip(small, 0, 1))
 
 
 def mosaic(rgb, pattern="RGGB"):

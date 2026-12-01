@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -6,7 +9,8 @@ import numpy as np
 import pytest
 
 from enhancer import pipeline
-from enhancer.service import Config, Service
+from enhancer.listener import Listener
+from enhancer.service import Config, LowMemory, Service
 from tests import synth
 from tests.mock_immich import MockImmich
 from tests.test_e2e import CAPTURED, LATER, UPLOADED, Killed, burst, retry_now, trashes
@@ -31,6 +35,7 @@ class Fakes:
         self.fail = {"superres": 0, "upscaled": 0}
         self.kill = set()
         self.calls = {"superres": 0, "upscaled": 0}
+        self.before_gate = lambda: None
         self.rng = np.random.default_rng(1)
         monkeypatch.setattr(pipeline, "make_superres", self.superres)
         monkeypatch.setattr(pipeline, "make_upscaled", self.upscaled)
@@ -48,9 +53,11 @@ class Fakes:
         cv2.imwrite(str(out), self.rng.integers(0, 255, (32, 48, 3), dtype=np.uint8))
         return out, {"fake": True}
 
-    def superres(self, paths, work_dir, name, scale=2.0, neutral=None):
+    def superres(self, paths, work_dir, name, scale=2.0, neutral=None, gate=None):
         assert len(paths) == 4 and all(Path(p).exists() for p in paths)
         assert neutral and len(neutral) == 3
+        self.before_gate()
+        gate()
         return self._jpeg("superres", work_dir, name)
 
     def upscaled(self, enhanced_jpg, work_dir, name, factor=2.0):
@@ -242,3 +249,99 @@ def test_real_outputs_end_to_end(mock, frames, tmp_path):
     for k in ("superres.jpg", "upscaled.jpg"):
         assert abs(dims[k][0] - 2 * h) <= 16 and abs(dims[k][1] - 2 * w) <= 16, dims
     assert all(mock.blobs[up[k]].find(b"ICC_PROFILE") > 0 for k in ("superres.jpg", "upscaled.jpg"))
+
+
+def test_partial_burst_is_retried_by_timer_with_no_other_events(frames, tmp_path, fakes):
+    m = MockImmich().start().start_socket()
+    lst = None
+    try:
+        ids = burst(m, frames)
+        fakes.fail["superres"] = 2
+        cfg = Config(url=m.url, api_key="test-key", data_dir=tmp_path / "data", settle_seconds=0, quiet_seconds=0.5,
+                     reconnect_max_seconds=1, extra_retry_seconds=1, delete_frames="keep")
+        svc = Service(cfg, mem_available=lambda: None)
+        lst = Listener(svc, cfg, socket_url=m.socket_url).start()
+        end = time.time() + 120
+        while time.time() < end and fakes.calls["superres"] < 3:
+            time.sleep(0.1)
+        time.sleep(1)
+        assert fakes.calls["superres"] == 3, (fakes.calls, lst.scans)
+        assert lst.scans.count("timer") >= 2, lst.scans
+        assert output_stack(m) == (True, ALL)
+        assert sorted(upload_names(m)) == sorted(ALL) and len(upload_names(m)) == 4
+        assert [r[1] for r in svc.state.rows()] == ["done"]
+        assert not m.deleted and not trashes(m)
+    finally:
+        if lst:
+            lst.stop()
+        m.stop()
+
+
+def test_low_memory_before_a_develop_defers_without_using_an_attempt(mock, frames, tmp_path, fakes):
+    burst(mock, frames)
+    free = {"mb": 99999}
+    cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", min_free_mb=4000)
+    fakes.before_gate = lambda: free.update(mb=100)
+    svc = Service(cfg, now=LATER, mem_available=lambda: free["mb"])
+    res = svc.run_once()
+    key = next(iter(res))
+    assert list(res.values()) == ["low-memory"]
+    assert svc.state.get(key)["outputs"]["extras"]["superres"]["attempts"] == 0
+    assert output_stack(mock) == (True, ["enhanced.jpg", "merged.dng"])
+    assert svc.next_wake is not None
+    fakes.before_gate = lambda: None
+    free["mb"] = 99999
+    assert list(Service(cfg, now=LATER, mem_available=lambda: free["mb"]).run_once().values()) == ["done"]
+    assert output_stack(mock) == (True, ALL)
+    assert fakes.calls["superres"] == 1
+
+
+def test_develop_linear_checks_memory_before_every_strip(tmp_path, monkeypatch):
+    import tifffile
+
+    developed = []
+
+    def fake_develop(in_dng, out_jpg, quality=92, style="pretty"):
+        h, w = tifffile.imread(in_dng).shape[:2]
+        developed.append((h, w))
+        cv2.imwrite(str(out_jpg), np.full((h, w, 3), 128, np.uint8))
+
+    monkeypatch.setattr(pipeline, "develop", fake_develop)
+    rgb = np.full((600, 200, 3), 20000, np.uint16)
+    meta = dict(neutral=[0.5, 1, 0.7], color_matrix=[[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+    calls = []
+    rep = pipeline.develop_linear(rgb, meta, tmp_path / "ok.jpg", max_mp=0.04, overlap=32, gate=lambda: calls.append(1))
+    assert rep["tiles"] == len(calls) == len(developed) > 2
+
+    def third_strip_low():
+        if len(developed) == 2:
+            raise LowMemory("only 100 MB available")
+
+    developed.clear()
+    with pytest.raises(LowMemory):
+        pipeline.develop_linear(rgb, meta, tmp_path / "low.jpg", max_mp=0.04, overlap=32, gate=third_strip_low)
+    assert len(developed) == 2 and not (tmp_path / "low.jpg").exists()
+
+
+def test_extras_run_in_a_child_so_the_service_keeps_no_model_or_jit(frames, tmp_path):
+    code = """
+import json, sys
+from pathlib import Path
+from enhancer import pipeline
+paths = [Path(p) for p in json.loads(sys.argv[1])]
+out = Path(sys.argv[2])
+jpg, _, rep = pipeline.enhance(paths, out, "child")
+pipeline.make_superres(paths, out, "child", 2.0, rep["neutral"])
+pipeline.make_upscaled(jpg, out, "child")
+from enhancer import upscale
+print(json.dumps({"compiled": len(upscale._compiled), "openvino": "openvino" in sys.modules,
+                  "numba_jit": "numba.core.registry" in sys.modules and bool(
+                      __import__("enhancer.superres").superres._accumulate.signatures),
+                  "npy_left": [p.name for p in out.glob("*.npy")]}))
+"""
+    res = subprocess.run([sys.executable, "-c", code, json.dumps([str(p) for p in frames]), str(tmp_path)],
+                         capture_output=True, text=True, timeout=600)
+    assert res.returncode == 0, res.stderr[-3000:]
+    state = json.loads(res.stdout.strip().splitlines()[-1])
+    assert state == {"compiled": 0, "openvino": False, "numba_jit": False, "npy_left": []}
+    assert (tmp_path / "child-superres.jpg").exists() and (tmp_path / "child-upscaled.jpg").exists()

@@ -7,20 +7,19 @@ import numpy as np
 import pytest
 
 from enhancer import dng, merge, superres
-from tests import metrics, synth
+from tests import demosaic as dm, metrics, synth
 
 OUT = Path(os.environ.get("TEST_OUT", "/tmp/test-out"))
 
 
 def demosaic(cfa):
-    raw = (np.clip(cfa, 0, 1) * 65535).astype(np.uint16)
-    return cv2.cvtColor(raw, cv2.COLOR_BayerBG2RGB_EA).astype(np.float32) / 65535
+    return dm.opencv(cfa, cv2.COLOR_BayerBG2RGB_EA)
 
 
 @pytest.fixture(scope="module")
 def lowres(tmp_path_factory):
     d = tmp_path_factory.mktemp("lowres")
-    truth = synth.truth_rgb()[1100:1700, 1200:2320].copy()
+    truth = synth.truth_rgb(denoise_sigma=0.6)[1100:1700, 1200:2320].copy()
     paths = synth.make_lowres_burst(d, truth, n=8)
     return d, truth, [dng.read_dng(p) for p in paths]
 
@@ -33,6 +32,13 @@ def test_demosaic_helper_matches_rggb():
     assert abs(out[4, 4, 0] - 0.8) < 0.01 and abs(out[4, 4, 2] - 0.1) < 0.01
 
 
+def test_mhc_demosaic_reconstructs_a_smooth_image():
+    yy, xx = np.mgrid[0:64, 0:64].astype(np.float32) / 64
+    rgb = np.stack([0.2 + 0.5 * xx, 0.3 + 0.4 * yy, 0.6 - 0.3 * xx * yy], -1)
+    for name, out in dm.all_rggb(synth.mosaic(rgb)).items():
+        assert np.abs(out[8:-8, 8:-8] - rgb[8:-8, 8:-8]).max() < 0.02, name
+
+
 def test_superres_beats_upsampling_a_single_frame(lowres):
     d, truth, frames = lowres
     sr, report = superres.superres(frames, scale=2.0)
@@ -43,10 +49,12 @@ def test_superres_beats_upsampling_a_single_frame(lowres):
     wb = truth.reshape(-1, 3).mean(0)
     wb = wb / wb[1]
     disp = lambda x: np.clip(x / wb / 0.6, 0, 1) ** (1 / 2.2)
-    single = demosaic(frames[ref].normalised())
-    planes, _ = merge.merge(frames)
-    merged = demosaic(merge.join(planes))
     up = lambda x, m: np.clip(cv2.resize(x, (w, h), interpolation=m), 0, 1)
+    best = lambda cfa: max(dm.all_rggb(np.clip(cfa, 0, 1)).values(),
+                           key=lambda x: metrics.psnr(disp(up(x, cv2.INTER_LANCZOS4)), disp(gt)))
+    single = best(frames[ref].normalised())
+    planes, _ = merge.merge(frames)
+    merged = best(merge.join(planes))
     scores = {
         "single_bicubic": metrics.psnr(disp(up(single, cv2.INTER_CUBIC)), disp(gt)),
         "single_lanczos": metrics.psnr(disp(up(single, cv2.INTER_LANCZOS4)), disp(gt)),
