@@ -20,6 +20,7 @@ class RawFrame:
     model: str = ""
     datetime_original: str = ""
     tags: dict = field(default_factory=dict)
+    neutral: tuple = None
 
     def normalised(self):
         black = np.tile(self.black, (self.cfa.shape[0] // 2, self.cfa.shape[1] // 2))
@@ -75,17 +76,43 @@ def read_dng(path):
             top, left, bottom, right = area
             cfa = cfa[top:bottom, left:right]
         cfa = cfa[: cfa.shape[0] // 2 * 2, : cfa.shape[1] // 2 * 2]
+        black = _black_tile(page)
+        neutral = _value(page, 50728) or _value(ifd0, 50728)
+        if neutral is not None:
+            vals = np.atleast_1d(np.array(neutral, dtype=np.float64))
+            neutral = tuple(float(x) for x in (vals[0::2] / vals[1::2] if vals.size == 6 else vals))
         return RawFrame(
-            cfa=cfa,
+            cfa=trim_dead_edges(cfa, float(black.min())),
             pattern=pattern,
-            black=_black_tile(page),
+            black=black,
             white=white,
             orientation=int(_value(ifd0, 274, 1)),
             make=str(_value(ifd0, 271, "") or ""),
             model=str(_value(ifd0, 272, "") or ""),
             datetime_original=str(dto),
             tags={c: _value(ifd0, c) for c in (33434, 33437, 34855, 37386) if _value(ifd0, c) is not None},
+            neutral=neutral,
         )
+
+
+def _dead_run(flags):
+    live = np.flatnonzero(~flags)
+    if live.size == 0:
+        return 0
+    return (int(live[0]) + 1) // 2 * 2
+
+
+def dead_edges(cfa, black):
+    rows = cfa.max(axis=1) <= black
+    cols = cfa.max(axis=0) <= black
+    return _dead_run(rows), _dead_run(rows[::-1]), _dead_run(cols), _dead_run(cols[::-1])
+
+
+def trim_dead_edges(cfa, black):
+    top, bottom, left, right = dead_edges(cfa, black)
+    if not (top or bottom or left or right):
+        return cfa
+    return cfa[top:cfa.shape[0] - bottom, left:cfa.shape[1] - right]
 
 
 def _rationals(values, signed=False, den=1_000_000):

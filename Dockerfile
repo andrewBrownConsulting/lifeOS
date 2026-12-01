@@ -17,6 +17,15 @@ RUN mkdir -p /app/models && curl -fsSL -o /tmp/plksr.zip https://github.com/dark
     && python -c "import zipfile; open('/app/models/realplksr_x2.onnx', 'wb').write(zipfile.ZipFile('/tmp/plksr.zip').read('upscale-realplksr/model_x2.onnx'))" \
     && rm /tmp/plksr.zip
 
+ARG RAWNIND_SHA256=d71b5f1e727c85a359e6f74dca9e2016c9d8fc3e2f7ac3e9b347d80ceca969af
+ARG NIND_SHA256=825b3657cbb5193a67432a2f0b44ab86531cc7337f89e8e6c17d93db9665708a
+RUN curl -fsSL -o /tmp/rawnind.zip https://github.com/darktable-org/darktable-ai/releases/download/release-5.6.0/rawdenoise-nind.dtmodel \
+    && curl -fsSL -o /tmp/nind.zip https://github.com/darktable-org/darktable-ai/releases/download/release-5.6.0/denoise-nind.dtmodel \
+    && echo "${RAWNIND_SHA256}  /tmp/rawnind.zip" | sha256sum -c - \
+    && echo "${NIND_SHA256}  /tmp/nind.zip" | sha256sum -c - \
+    && python -c "import zipfile; open('/app/models/rawdenoise-nind-bayer.onnx', 'wb').write(zipfile.ZipFile('/tmp/rawnind.zip').read('rawdenoise-nind/model_bayer.onnx')); open('/app/models/denoise-nind.onnx', 'wb').write(zipfile.ZipFile('/tmp/nind.zip').read('denoise-nind/model.onnx'))" \
+    && rm /tmp/rawnind.zip /tmp/nind.zip
+
 WORKDIR /opt
 RUN curl -fsSL -o dt.AppImage https://github.com/darktable-org/darktable/releases/download/release-${DT_VERSION}/Darktable-${DT_VERSION}-x86_64.AppImage \
     && echo "${DT_SHA256}  dt.AppImage" | sha256sum -c - \

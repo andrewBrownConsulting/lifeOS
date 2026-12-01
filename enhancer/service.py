@@ -10,12 +10,15 @@ from pathlib import Path
 
 from . import pipeline
 from .immich import Immich, ImmichError, sha1_b64
+from .pipeline import LowMemory
 from .state import State
 
 log = logging.getLogger("enhancer")
 
 
 STACK_ORDER = ("jpeg", "superres", "upscaled", "dng")
+REPROCESSED = ("jpeg", "upscaled")
+REPROCESS_VERSION = "nind-1"
 
 
 def _flag(name, default):
@@ -23,6 +26,14 @@ def _flag(name, default):
     if raw is None or not raw.strip():
         return default
     return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _denoise_mode(raw):
+    mode = (raw or "nind").strip().lower()
+    if mode not in pipeline.DENOISE_MODES:
+        log.error("unknown DENOISE=%r; using nind (choices: %s)", raw, ", ".join(pipeline.DENOISE_MODES))
+        return "nind"
+    return mode
 
 
 @dataclass
@@ -48,6 +59,8 @@ class Config:
     sr_scale: float = 2.0
     extra_max_attempts: int = 3
     extra_retry_seconds: int = 1800
+    denoise: str = "nind"
+    lock_busy_retry_seconds: int = 60
 
     @classmethod
     def from_env(cls):
@@ -71,6 +84,7 @@ class Config:
             sr_scale=float(os.environ.get("SR_SCALE", "2")),
             extra_max_attempts=int(os.environ.get("EXTRA_MAX_ATTEMPTS", "3")),
             extra_retry_seconds=int(os.environ.get("EXTRA_RETRY_SECONDS", "1800")),
+            denoise=_denoise_mode(os.environ.get("DENOISE")),
         )
 
     @property
@@ -86,10 +100,6 @@ class Burst:
     @property
     def ids(self):
         return [a["id"] for a in self.assets]
-
-
-class LowMemory(RuntimeError):
-    pass
 
 
 def mem_available_mb():
@@ -247,12 +257,15 @@ class Service:
             return Path(files["jpeg"]), Path(files["dng"]), outputs.get("report") or {}
         self._check_memory()
         paths = self._download_frames(burst, work)
-        jpg, merged, report = pipeline.enhance(paths, work / "out", name, gate=self._check_memory)
-        report = {k: report[k] for k in ("frames", "reference", "neutral", "merge_s", "develop_s") if k in report}
+        jpg, merged, report = pipeline.enhance(paths, work / "out", name, gate=self._check_memory,
+                                               denoise_mode=self.cfg.denoise)
+        report = {k: report[k] for k in ("frames", "reference", "neutral", "merge_s", "develop_s", "denoise")
+                  if k in report}
         outputs["files"] = {**files, "jpeg": str(jpg), "dng": str(merged)}
         outputs["report"] = report
-        self.state.set(burst.key, "developed", burst.ids, outputs={"files": outputs["files"], "report": report},
-                       retry_after=0)
+        outputs["name"] = name
+        self.state.set(burst.key, "developed", burst.ids,
+                       outputs={"files": outputs["files"], "report": report, "name": name}, retry_after=0)
         return jpg, merged, report
 
     def _enhanced_jpeg(self, work, name, outputs):
@@ -311,13 +324,13 @@ class Service:
             self.state.set(burst.key, "extras", outputs={"extras": tries}, retry_after=0)
         return made, pending
 
-    def _stack(self, ids):
+    def _stack(self, ids, absorb=()):
         current = self.client.asset(ids[0]).get("stack")
         if current and current.get("primaryAssetId") == ids[0]:
             stack = self.client.stack(current["id"])
             if set(ids) <= {x["id"] for x in stack.get("assets", [])}:
                 return stack["id"]
-        stack = self.client.create_stack(ids)
+        stack = self.client.create_stack(ids + [a for a in absorb if a not in ids])
         have = {x["id"] for x in stack.get("assets", [])}
         if stack.get("primaryAssetId") != ids[0] or not set(ids) <= have:
             raise RuntimeError(f"stack not confirmed: {stack}")
@@ -442,7 +455,8 @@ class Service:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                log.info("another run in progress; skipping")
+                log.info("another run in progress; checking again in %ss", self.cfg.lock_busy_retry_seconds)
+                self.next_wake = self.now() + timedelta(seconds=self.cfg.lock_busy_retry_seconds)
                 return {}
             self._finish_trashed()
             results = {}
@@ -456,6 +470,148 @@ class Service:
             return results
         finally:
             lock.close()
+
+    def _live_asset(self, asset_id):
+        try:
+            info = self.client.asset(asset_id)
+        except ImmichError as e:
+            if "-> 404" in str(e) or "-> 400" in str(e):
+                return None
+            raise
+        return None if info.get("isTrashed") else info
+
+    def reprocess_candidates(self, names=(), since=None):
+        out = []
+        for key in self.state.with_status("done"):
+            outputs = self.state.get(key)["outputs"]
+            if not (outputs.get("jpeg") and outputs.get("dng")):
+                continue
+            dng_asset = self._live_asset(outputs["dng"]["id"])
+            if not dng_asset or dng_asset.get("checksum") != outputs["dng"]["checksum"]:
+                log.warning("skip %s: merged DNG is gone or changed in Immich", key)
+                continue
+            name = outputs.get("name") or re.sub(r"-merged\.dng$", "", dng_asset["originalFileName"], flags=re.I)
+            created = dng_asset["fileCreatedAt"]
+            if names and name not in names:
+                continue
+            if since and _parse_time(created) < since:
+                continue
+            out.append((key, name, created))
+        return sorted(out, key=lambda c: c[2])
+
+    def reprocess(self, names=(), since=None):
+        results = {}
+        for key, name, created in self.reprocess_candidates(names, since):
+            with open(self.cfg.data_dir / "enhancer.lock", "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                try:
+                    results[name] = self._reprocess(key, name, created)
+                except LowMemory as e:
+                    log.warning("reprocess of %s deferred: %s", name, e)
+                    results[name] = "low-memory"
+                    break
+                except Exception as e:
+                    log.exception("reprocess of %s failed; old outputs kept", name)
+                    results[name] = f"failed: {e}"[:300]
+        return results
+
+    def _save_reprocess(self, key, rp):
+        self.state.set(key, "done", outputs={"reprocess": rp}, retry_after=0)
+
+    def _reprocess(self, key, name, created):
+        outputs = self.state.get(key)["outputs"]
+        rp = outputs.get("reprocess") or {}
+        if rp.get("version") == REPROCESS_VERSION and rp.get("done"):
+            return "already"
+        if rp.get("version") != REPROCESS_VERSION:
+            rp = {"version": REPROCESS_VERSION, "old": {k: outputs[k] for k in REPROCESSED if outputs.get(k)},
+                  "new": {}, "files": {}}
+            self._save_reprocess(key, rp)
+        work = self._work_dir(key) / "reprocess"
+        kinds = ["jpeg"] + (["upscaled"] if self.cfg.output_upscaled else [])
+        self._reprocess_files(key, name, outputs, rp, work, kinds)
+        if self.cfg.dry_run:
+            keep = self.cfg.data_dir / "dry-run" / "reprocess" / name
+            keep.mkdir(parents=True, exist_ok=True)
+            for kind in kinds:
+                shutil.copy2(rp["files"][kind], keep / Path(rp["files"][kind]).name)
+            log.info("DRY_RUN reprocess %s via %s: kept %s, Immich untouched", name,
+                     rp.get("report", {}).get("path"), keep)
+            return "dry-run"
+        self._check_trash_is_soft()
+        for kind in kinds:
+            if not self._confirmed(rp["new"].get(kind)):
+                path = Path(rp["files"][kind])
+                resp = self.client.upload(path, created)
+                ref = {"id": resp.get("id"), "checksum": sha1_b64(path)}
+                if not self._confirmed(ref):
+                    raise RuntimeError(f"upload of {path.name} not confirmed")
+                rp["new"][kind] = ref
+                self._save_reprocess(key, rp)
+        superres = outputs.get("superres") if self._confirmed(outputs.get("superres")) else None
+        ids = [rp["new"]["jpeg"]["id"]] + ([superres["id"]] if superres else [])
+        ids += [rp["new"]["upscaled"]["id"]] if "upscaled" in kinds else []
+        ids.append(outputs["dng"]["id"])
+        old_ids = [rp["old"][k]["id"] for k in kinds if k in rp["old"] and rp["old"][k]["id"] not in ids]
+        absorb = [i for i in old_ids if self._live_asset(i)]
+        rp["stack"] = self._stack(ids, absorb)
+        self._save_reprocess(key, rp)
+        doomed = [i for i in absorb if self._is_old_output(i, name)]
+        if doomed:
+            self.client.trash(doomed)
+        rp["trashed"] = doomed
+        rp["done"] = True
+        self.state.set(key, "done", outputs={"reprocess": rp, "stack": rp["stack"], "name": name,
+                                             **{k: rp["new"][k] for k in kinds}}, retry_after=0)
+        shutil.rmtree(work, ignore_errors=True)
+        log.info("reprocessed %s via %s: new %s on top of stack %s, trashed %d old outputs", name,
+                 rp.get("report", {}).get("path"), ", ".join(kinds), rp["stack"], len(doomed))
+        return rp.get("report", {}).get("path") or "done"
+
+    def _is_old_output(self, asset_id, name):
+        info = self._live_asset(asset_id)
+        fname = (info or {}).get("originalFileName") or ""
+        return fname in (f"{name}-enhanced.jpg", f"{name}-upscaled.jpg")
+
+    def _reprocess_files(self, key, name, outputs, rp, work, kinds):
+        files = rp["files"]
+        missing = [k for k in kinds if not (files.get(k) and Path(files[k]).exists())]
+        if not missing or all(self._confirmed(rp["new"].get(k)) for k in missing):
+            return
+        out = work / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        jpg = Path(files["jpeg"]) if files.get("jpeg") else None
+        if not (jpg and jpg.exists()):
+            if self._confirmed(rp["new"].get("jpeg")):
+                jpg = out / f"{name}-enhanced.jpg"
+                self.client.download(rp["new"]["jpeg"]["id"], jpg)
+                if sha1_b64(jpg) != rp["new"]["jpeg"]["checksum"]:
+                    raise RuntimeError("uploaded enhanced JPEG does not match its checksum")
+            else:
+                jpg = self._reprocess_enhanced(name, outputs, rp, work, out)
+            files["jpeg"] = str(jpg)
+            self._save_reprocess(key, rp)
+        if "upscaled" in kinds and not (files.get("upscaled") and Path(files["upscaled"]).exists()) \
+                and not self._confirmed(rp["new"].get("upscaled")):
+            self._check_memory()
+            path, report = pipeline.make_upscaled(jpg, out, name)
+            files["upscaled"] = str(path)
+            rp.setdefault("reports", {})["upscaled"] = report
+            self._save_reprocess(key, rp)
+
+    def _reprocess_enhanced(self, name, outputs, rp, work, out):
+        self._check_memory()
+        src = work / f"{name}-merged.dng"
+        if not (src.exists() and sha1_b64(src) == outputs["dng"]["checksum"]):
+            self.client.download(outputs["dng"]["id"], src)
+        if sha1_b64(src) != outputs["dng"]["checksum"]:
+            raise RuntimeError("downloaded merged DNG does not match its checksum")
+        merged = work / f"{name}-source.dng"
+        rp["source"] = pipeline.rewrite_merged(src, merged)
+        jpg = out / f"{name}-enhanced.jpg"
+        rp["report"] = pipeline.develop_enhanced(merged, jpg, self.cfg.denoise, gate=self._check_memory)
+        merged.unlink(missing_ok=True)
+        return jpg
 
 
 def serve(cfg):

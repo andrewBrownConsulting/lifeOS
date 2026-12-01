@@ -1,8 +1,5 @@
 import json
-import os
-import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -17,26 +14,15 @@ OP6_DENOISE_SIGMA = 0.6
 DT_RUNS = []
 
 
-def _popen_wait4(cmd, timeout):
-    t0 = time.monotonic()
-    with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
-        proc = subprocess.Popen(cmd, stdout=out, stderr=err, text=True)
-        _, status, usage = os.wait4(proc.pid, 0)
-        proc.returncode = os.waitstatus_to_exitcode(status)
-        out.seek(0)
-        err.seek(0)
-        res = subprocess.CompletedProcess(cmd, proc.returncode, out.read(), err.read())
-    DT_RUNS.append({"s": round(time.monotonic() - t0, 1), "peak_rss_mb": round(usage.ru_maxrss / 1024)})
-    return res
+def record_darktable():
+    real = pipeline.darktable
 
+    def recorded(*args, **kwargs):
+        res = real(*args, **kwargs)
+        DT_RUNS.append({"s": round(res["s"], 1), "peak_rss_mb": res["rss_mb"]})
+        return res
 
-class _Subprocess:
-    def __getattr__(self, name):
-        return getattr(subprocess, name)
-
-    @staticmethod
-    def run(cmd, capture_output=True, text=True, timeout=None):
-        return _popen_wait4(cmd, timeout)
+    pipeline.darktable = recorded
 
 
 def reset_peak():
@@ -181,7 +167,7 @@ def scene(name, truth, work_dir, out_dir, crop=None, plksr=False, keep_full=Fals
 def main(out_dir, work_dir, *bench_jsons):
     out_dir, work_dir = Path(out_dir), Path(work_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    pipeline.subprocess = _Subprocess()
+    record_darktable()
     scenes = {
         "op6_tuning_scene": scene("op6", synth.truth_rgb(denoise_sigma=OP6_DENOISE_SIGMA), work_dir, out_dir, CROP,
                                   plksr=True, keep_full=True),

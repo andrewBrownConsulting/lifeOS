@@ -37,7 +37,7 @@ class Killed(BaseException):
 
 
 def service(mock, tmp_path, mem=lambda: None, **kw):
-    kw = {"output_superres": False, "output_upscaled": False, **kw}
+    kw = {"output_superres": False, "output_upscaled": False, "denoise": "off", **kw}
     cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", **kw)
     return Service(cfg, now=LATER, mem_available=mem)
 

@@ -148,7 +148,7 @@ def service(work, out):
 
     work, out = Path(work), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    pipeline.subprocess = compare._Subprocess()
+    compare.record_darktable()
     ctx = multiprocessing.get_context("spawn")
     urls, stop = ctx.Queue(), ctx.Event()
     mock = ctx.Process(target=_mock_process, args=(str(work), urls, stop))

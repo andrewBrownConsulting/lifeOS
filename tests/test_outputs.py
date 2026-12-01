@@ -71,7 +71,7 @@ def fakes(monkeypatch):
 
 
 def service(mock, tmp_path, **kw):
-    cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", **kw)
+    cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", **{"denoise": "off", **kw})
     return Service(cfg, now=LATER, mem_available=lambda: None)
 
 
@@ -236,9 +236,12 @@ def test_dry_run_previews_all_outputs(mock, frames, tmp_path, fakes):
 
 def test_real_outputs_end_to_end(mock, frames, tmp_path):
     burst(mock, frames)
-    svc = service(mock, tmp_path)
+    svc = service(mock, tmp_path, denoise="nind")
     res = svc.run_once()
     assert list(res.values()) == ["done"], svc.state.rows()
+    report = svc.state.get(next(iter(res)))["outputs"]["report"]["denoise"]
+    assert report["requested"] == "nind" and report["path"] in ("nind", "darktable"), report
+    assert "guard" in report, report
     assert output_stack(mock) == (True, ALL)
     up = uploaded(mock)
     dims = {}
@@ -258,7 +261,7 @@ def test_partial_burst_is_retried_by_timer_with_no_other_events(frames, tmp_path
         ids = burst(m, frames)
         fakes.fail["superres"] = 2
         cfg = Config(url=m.url, api_key="test-key", data_dir=tmp_path / "data", settle_seconds=0, quiet_seconds=0.5,
-                     reconnect_max_seconds=1, extra_retry_seconds=1, delete_frames="keep")
+                     reconnect_max_seconds=1, extra_retry_seconds=1, delete_frames="keep", denoise="off")
         svc = Service(cfg, mem_available=lambda: None)
         lst = Listener(svc, cfg, socket_url=m.socket_url).start()
         end = time.time() + 120
@@ -280,7 +283,7 @@ def test_partial_burst_is_retried_by_timer_with_no_other_events(frames, tmp_path
 def test_low_memory_before_a_develop_defers_without_using_an_attempt(mock, frames, tmp_path, fakes):
     burst(mock, frames)
     free = {"mb": 99999}
-    cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", min_free_mb=4000)
+    cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", min_free_mb=4000, denoise="off")
     fakes.before_gate = lambda: free.update(mb=100)
     svc = Service(cfg, now=LATER, mem_available=lambda: free["mb"])
     res = svc.run_once()

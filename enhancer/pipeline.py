@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -12,10 +13,17 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import dng, merge, superres, upscale
+from . import denoise, dng, merge, superres, upscale
 
 log = logging.getLogger("enhancer")
+DENOISE_MODES = ("nind", "darktable", "off")
+DENOISE_STYLE = "pretty-denoise"
+GUARD_REF_SIDE = 1024
 COLOR_CONFIG = Path(os.environ.get("COLOR_CONFIG", Path(__file__).resolve().parent.parent / "config" / "color.json"))
+
+
+class LowMemory(RuntimeError):
+    pass
 
 
 def color_config():
@@ -50,21 +58,12 @@ def read_burst(paths):
     return frames
 
 
-def merge_burst(paths, out_dng):
-    t0 = time.monotonic()
-    frames = read_burst(paths)
-    first = frames[0]
-    t_read = time.monotonic()
-    planes, report = merge.merge(frames)
-    del frames
-    t_merge = time.monotonic()
-    np.clip(planes, 0, 1, out=planes)
-    neutral = merge.gray_world(planes, first.pattern)
+def write_merged(out_dng, cfa16, pattern, neutral, first):
     cfg = color_config()
     dng.write_dng(
         out_dng,
-        np.rint(merge.join(planes) * 65535).astype(np.uint16),
-        first.pattern,
+        cfa16,
+        pattern,
         white=65535,
         black=0,
         neutral=neutral,
@@ -77,9 +76,30 @@ def merge_burst(paths, out_dng):
         datetime_original=first.datetime_original,
         extra=first.tags,
     )
+
+
+def merge_burst(paths, out_dng):
+    t0 = time.monotonic()
+    frames = read_burst(paths)
+    first = frames[0]
+    t_read = time.monotonic()
+    planes, report = merge.merge(frames)
+    del frames
+    t_merge = time.monotonic()
+    np.clip(planes, 0, 1, out=planes)
+    neutral = merge.gray_world(planes, first.pattern)
+    write_merged(out_dng, np.rint(merge.join(planes) * 65535).astype(np.uint16), first.pattern, neutral, first)
     report.update(neutral=neutral, read_s=t_read - t0, merge_s=t_merge - t_read, write_s=time.monotonic() - t_merge,
                   datetime_original=first.datetime_original)
     return report
+
+
+def rewrite_merged(src_dng, out_dng):
+    f = dng.read_dng(src_dng)
+    neutral = list(f.neutral) if f.neutral else merge.gray_world(merge.split(f.cfa.astype(np.float32) / 65535),
+                                                                  f.pattern)
+    write_merged(out_dng, np.ascontiguousarray(f.cfa), f.pattern, neutral, f)
+    return {"size": list(f.cfa.shape), "neutral": neutral}
 
 
 def superres_burst(paths, scale=2.0, neutral=None):
@@ -181,37 +201,154 @@ def develop_linear(rgb, meta, out_jpg, max_mp=None, overlap=256, quality=92, gat
             "develop_s": time.monotonic() - t0}
 
 
-def develop(in_dng, out_jpg, quality=92, style="pretty"):
+def darktable(in_path, out_path, style="pretty", quality=92, max_side=None, timeout=1800):
+    out_path = Path(out_path)
     template = os.environ.get("DT_CONFIG_TEMPLATE", "/opt/dtconfig")
-    with tempfile.TemporaryDirectory(prefix="dtcfg-") as cfg:
+    tmp_out = out_path.with_name(out_path.stem + ".tmp" + out_path.suffix)
+    with tempfile.TemporaryDirectory(prefix="dtcfg-") as cfg, tempfile.TemporaryFile() as output:
         shutil.copytree(template, cfg, dirs_exist_ok=True)
-        tmp_out = str(Path(out_jpg).with_suffix(".tmp.jpg"))
-        cmd = [
-            os.environ.get("DARKTABLE_CLI", "darktable-cli"), str(in_dng), tmp_out,
-            "--style", style,
+        cmd = [os.environ.get("DARKTABLE_CLI", "darktable-cli"), str(in_path), str(tmp_out), "--style", style]
+        if max_side:
+            cmd += ["--width", str(max_side), "--height", str(max_side), "--hq", "false"]
+        cmd += [
             "--core", "--configdir", cfg, "--library", ":memory:", "--disable-opencl",
             "--conf", "plugins/darkroom/workflow=scene-referred (AgX)",
             "--conf", f"plugins/imageio/format/jpeg/quality={quality}",
+            "--conf", "plugins/imageio/format/tiff/bpp=16",
+            "--conf", "plugins/imageio/format/tiff/compress=0",
             "--conf", "write_sidecar_files=never",
             "--conf", f"resource_default={os.environ.get('DT_MEMORY_PERMILLE', '200')} 8 128 700",
         ]
         t0 = time.monotonic()
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-        if res.returncode != 0 or not Path(tmp_out).exists():
-            raise RuntimeError(f"darktable-cli failed ({res.returncode}): {res.stderr[-2000:] or res.stdout[-2000:]}")
-        os.replace(tmp_out, out_jpg)
-        return time.monotonic() - t0
+        proc = subprocess.Popen(cmd, stdout=output, stderr=subprocess.STDOUT)
+        timer = threading.Timer(timeout, proc.kill)
+        timer.start()
+        try:
+            _, status, usage = os.wait4(proc.pid, 0)
+        finally:
+            timer.cancel()
+        proc.returncode = os.waitstatus_to_exitcode(status)
+        if proc.returncode != 0 or not tmp_out.exists():
+            tmp_out.unlink(missing_ok=True)
+            output.seek(0)
+            raise RuntimeError(f"darktable-cli failed ({proc.returncode}): {output.read()[-2000:].decode(errors='replace')}")
+        os.replace(tmp_out, out_path)
+        return {"s": round(time.monotonic() - t0, 2), "rss_mb": round(usage.ru_maxrss / 1024)}
 
 
-def enhance(paths, work_dir, name, gate=_pass):
+def develop(in_dng, out_jpg, quality=92, style="pretty"):
+    return darktable(in_dng, out_jpg, style=style, quality=quality)["s"]
+
+
+def to16(rgb):
+    return np.rint(np.clip(rgb, 0, 1) * 65535).astype(np.uint16)
+
+
+def _rawnind_job(merged_dng, linear_dng):
+    f = dng.read_dng(merged_dng)
+    neutral = list(f.neutral or (1.0, 1.0, 1.0))
+    rgb, report = denoise.rawnind(f.cfa, f.pattern, neutral)
+    cfg = color_config()
+    dng.write_linear_dng(linear_dng, to16(rgb), neutral=neutral, color_matrix=cfg["color_matrix"],
+                         illuminant=cfg.get("calibration_illuminant", 21),
+                         unique_model=cfg.get("unique_camera_model", "photo-enhancer"), orientation=f.orientation,
+                         make=f.make, model=f.model, datetime_original=f.datetime_original)
+    report["peak_rss_mb"] = peak_rss_mb()
+    return report
+
+
+def _nind_job(dev16_tif, ref_jpg, out_jpg, quality=92):
+    img = cv2.imread(str(dev16_tif), cv2.IMREAD_UNCHANGED | cv2.IMREAD_IGNORE_ORIENTATION)
+    if img is None or img.ndim != 3 or img.dtype != np.uint16:
+        raise RuntimeError(f"darktable 16-bit TIFF unreadable: {None if img is None else (img.shape, img.dtype)}")
+    rgb = img[..., 2::-1].astype(np.float32) / 65535
+    del img
+    den, report = denoise.nind(rgb, os.environ.get("DENOISE_DEVICE", "auto"))
+    del rgb
+    out8 = np.clip(den[..., ::-1] * 255 + 0.5, 0, 255).astype(np.uint8)
+    del den
+    ref_bytes = Path(ref_jpg).read_bytes()
+    ref = cv2.imdecode(np.frombuffer(ref_bytes, np.uint8), cv2.IMREAD_COLOR)
+    report["guard"] = denoise.color_guard(out8, ref)
+    ok, enc = cv2.imencode(".jpg", out8, upscale.jpeg_params(quality))
+    if not ok:
+        raise RuntimeError("JPEG encode failed")
+    Path(out_jpg).write_bytes(upscale.with_metadata(enc.tobytes(), upscale.metadata_segments(ref_bytes)))
+    report["size"] = list(out8.shape[:2])
+    report["peak_rss_mb"] = peak_rss_mb()
+    return report
+
+
+def develop_nind(merged_dng, out_jpg, gate=_pass):
+    out_jpg = Path(out_jpg)
+    ref, linear, dev16, result = (out_jpg.with_name(out_jpg.stem + suffix)
+                                  for suffix in (".ref.jpg", ".linear.dng", ".dev16.tif", ".nind.jpg"))
+    report = {}
+    try:
+        gate()
+        report["reference"] = darktable(merged_dng, ref, max_side=GUARD_REF_SIDE)
+        gate()
+        report["rawnind"] = in_child(_rawnind_job, str(merged_dng), str(linear))
+        gate()
+        report["develop16"] = darktable(linear, dev16)
+        linear.unlink()
+        gate()
+        report["nind"] = in_child(_nind_job, str(dev16), str(ref), str(result))
+        report["guard"] = report["nind"].pop("guard")
+        if report["guard"]["ok"]:
+            os.replace(result, out_jpg)
+    finally:
+        for p in (ref, linear, dev16, result):
+            p.unlink(missing_ok=True)
+    return report
+
+
+def develop_enhanced(merged_dng, out_jpg, mode="nind", gate=_pass):
+    if mode not in DENOISE_MODES:
+        raise ValueError(f"unknown DENOISE {mode!r}; use one of {', '.join(DENOISE_MODES)}")
+    t0 = time.monotonic()
+    report = {"requested": mode, "path": mode}
+    if mode == "nind":
+        try:
+            report.update(develop_nind(merged_dng, out_jpg, gate))
+            if report["guard"]["ok"]:
+                report["total_s"] = round(time.monotonic() - t0, 2)
+                return report
+            report["fallback"] = "colour guard: " + report["guard"]["why"]
+        except LowMemory:
+            raise
+        except Exception as e:
+            log.exception("nind denoise of %s failed; falling back to darktable", Path(merged_dng).name)
+            report["fallback"] = f"{type(e).__name__}: {e}"[:500]
+        report["path"] = "darktable"
+    if report["path"] == "darktable":
+        gate()
+        try:
+            report["develop"] = darktable(merged_dng, out_jpg, style=DENOISE_STYLE)
+            report["total_s"] = round(time.monotonic() - t0, 2)
+            return report
+        except Exception as e:
+            log.exception("darktable denoise of %s failed; developing without denoise", Path(merged_dng).name)
+            report["fallback"] = "; ".join(x for x in (report.get("fallback"), f"{type(e).__name__}: {e}"[:500]) if x)
+            report["path"] = "off"
+        gate()
+    report["develop"] = darktable(merged_dng, out_jpg)
+    report["total_s"] = round(time.monotonic() - t0, 2)
+    return report
+
+
+def enhance(paths, work_dir, name, gate=_pass, denoise_mode="nind"):
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     out_dng = work_dir / f"{name}-merged.dng"
     out_jpg = work_dir / f"{name}-enhanced.jpg"
     report = merge_burst(paths, out_dng)
     gate()
-    report["develop_s"] = develop(out_dng, out_jpg)
-    log.info("enhanced %s: %s", name, {k: v for k, v in report.items() if k != "sharpness"})
+    t0 = time.monotonic()
+    report["denoise"] = develop_enhanced(out_dng, out_jpg, denoise_mode, gate)
+    report["develop_s"] = time.monotonic() - t0
+    log.info("enhanced %s via %s: %s", name, report["denoise"]["path"],
+             {k: v for k, v in report.items() if k != "sharpness"})
     return out_jpg, out_dng, report
 
 
