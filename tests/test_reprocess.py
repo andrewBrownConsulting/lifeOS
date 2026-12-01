@@ -41,14 +41,14 @@ class FakeDevelop:
             raise Killed()
         Path(out_jpg).parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(out_jpg), self.rng.integers(0, 255, (24, 36, 3), dtype=np.uint8))
-        return {"requested": mode, "path": "nind"}
+        return {"requested": mode, "path": mode}
 
 
 @pytest.fixture
 def done(mock, frames, tmp_path, monkeypatch):
     fakes = Fakes(monkeypatch)
     frame_ids = burst(mock, frames)
-    svc = make(mock, tmp_path)
+    svc = make(mock, tmp_path, denoise="off")
     assert list(svc.run_once().values()) == ["done"]
     fake = FakeDevelop()
     monkeypatch.setattr(pipeline, "develop_enhanced", fake)
@@ -58,7 +58,7 @@ def done(mock, frames, tmp_path, monkeypatch):
 
 def make(mock, tmp_path, **kw):
     cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data",
-                 **{"denoise": "off", "delete_frames": "keep", **kw})
+                 **{"denoise": "nind", "delete_frames": "keep", **kw})
     return Service(cfg, now=LATER, mem_available=lambda: None)
 
 
@@ -92,10 +92,58 @@ def test_reprocess_replaces_a_and_c_and_trashes_only_the_old_ones(mock, tmp_path
     svc = make(mock, tmp_path)
     assert svc.reprocess() == {NAME: "nind"}
     check_final(mock, svc, done)
-    assert done["dev"].calls == [(f"{NAME}-source.dng", "off")]
+    assert done["dev"].calls == [(f"{NAME}-source.dng", "nind")]
     assert done["fakes"].calls["upscaled"] == 2 and done["fakes"].calls["superres"] == 1
     assert [e[1] for e in mock.events if e[0] == "upload"] == [f"{NAME}-enhanced.jpg", f"{NAME}-upscaled.jpg"]
+    assert {e[1] for e in mock.events if e[0] == "download"} == set(done["frames"])
+    assert outputs(svc)["reprocess"]["source"]["from"] == "frames"
+
+
+def test_without_frames_it_works_from_the_dng_and_trims_a_margin(mock, tmp_path, done):
+    for i in done["frames"]:
+        del mock.assets[i]
+    svc = make(mock, tmp_path)
+    assert svc.reprocess() == {NAME: "nind"}
+    check_final(mock, svc, done)
     assert ("download", done["before"]["dng"]["id"]) in mock.events
+    assert not [e for e in mock.events if e[0] == "download" and e[1] in done["frames"]]
+    assert outputs(svc)["reprocess"]["source"]["from"] == "dng"
+
+
+def test_bursts_already_made_with_the_current_mode_are_skipped_unless_forced(mock, tmp_path, done):
+    assert make(mock, tmp_path, denoise="off").reprocess() == {NAME: "already"}
+    assert done["dev"].calls == [] and not [e for e in mock.events if e[0] in ("upload", "stack", "trash")]
+    assert make(mock, tmp_path, denoise="off").reprocess(force=True) == {NAME: "off"}
+    assert done["dev"].calls == [(f"{NAME}-source.dng", "off")]
+    check_final(mock, make(mock, tmp_path), done)
+
+
+def test_a_new_mode_redoes_a_reprocessed_burst_and_trashes_the_first_redo(mock, tmp_path, done):
+    assert make(mock, tmp_path).reprocess() == {NAME: "nind"}
+    first = outputs(make(mock, tmp_path))
+    assert make(mock, tmp_path).reprocess() == {NAME: "already"}
+    assert make(mock, tmp_path, denoise="darktable").reprocess() == {NAME: "darktable"}
+    after = outputs(make(mock, tmp_path))
+    assert after["jpeg"]["id"] != first["jpeg"]["id"] and after["reprocess"]["version"].endswith(":darktable")
+    trashed = {a for a, v in mock.assets.items() if v["isTrashed"]}
+    assert trashed == {done["before"]["jpeg"]["id"], done["before"]["upscaled"]["id"], first["jpeg"]["id"],
+                       first["upscaled"]["id"]}
+    assert make(mock, tmp_path, denoise="darktable").reprocess() == {NAME: "already"}
+
+
+def test_old_outputs_missing_from_state_are_found_in_the_stack(mock, tmp_path, done):
+    svc = make(mock, tmp_path)
+    key = svc.state.with_status("done")[0]
+    old_c = tmp_path / f"{NAME}-upscaled.jpg"
+    old_c.write_bytes(b"an older C that never made it into state")
+    stray = mock.add_asset(old_c, "2026-11-30T12:00:00.000Z")
+    mock.make_stack([done["before"]["jpeg"]["id"], stray], emit=False)
+    assert mock.assets[done["before"]["dng"]["id"]]["stack"]["id"] == mock.assets[stray]["stack"]["id"]
+    assert svc.reprocess() == {NAME: "nind"}
+    assert mock.assets[stray]["isTrashed"]
+    assert not mock.assets[done["before"]["dng"]["id"]]["isTrashed"]
+    assert not any(mock.assets[i]["isTrashed"] for i in done["frames"])
+    assert svc.state.get(key)["status"] == "done"
 
 
 def test_reprocess_twice_does_nothing_the_second_time(mock, tmp_path, done):
@@ -167,14 +215,17 @@ def test_dry_run_writes_previews_only(mock, tmp_path, done):
     assert len(done["dev"].calls) == 1
 
 
-def test_upscaled_off_replaces_only_a(mock, tmp_path, done):
+def test_upscaled_off_replaces_a_and_trashes_the_stale_c(mock, tmp_path, done):
     svc = make(mock, tmp_path, output_upscaled=False)
     assert svc.reprocess() == {NAME: "nind"}
     before = done["before"]
-    assert {a for a, v in mock.assets.items() if v["isTrashed"]} == {before["jpeg"]["id"]}
+    assert {a for a, v in mock.assets.items() if v["isTrashed"]} == {before["jpeg"]["id"], before["upscaled"]["id"]}
     new_a = outputs(svc)["jpeg"]["id"]
     stack = mock.stacks[mock.assets[new_a]["stack"]["id"]]
-    assert stack["primaryAssetId"] == new_a and before["upscaled"]["id"] in stack["assetIds"]
+    live = [a for a in stack["assetIds"] if not mock.assets[a]["isTrashed"]]
+    assert stack["primaryAssetId"] == new_a and live == [new_a, before["superres"]["id"], before["dng"]["id"]]
+    assert outputs(svc)["upscaled"] is None
+    assert make(mock, tmp_path, output_upscaled=False).reprocess() == {NAME: "already"}
 
 
 def test_a_lost_dng_skips_the_burst(mock, tmp_path, done):

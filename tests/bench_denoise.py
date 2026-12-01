@@ -53,6 +53,9 @@ def main(src, out, work):
         d = r["denoise"]
         print(r["burst"], "path", d["path"], "guard", d.get("guard"), "fallback", d.get("fallback"), flush=True)
     print(json.dumps(result, default=float))
+    fell_back = [r["burst"] for r in rows if r["denoise"]["path"] != "nind"]
+    if fell_back:
+        sys.exit(f"nind path fell back on real bursts: {', '.join(fell_back)}")
 
 
 if __name__ == "__main__":

@@ -181,7 +181,9 @@ def service(work, out):
                            "child_peak_rss_mb": (res[-1] if isinstance(res[-1], dict) else {}).get(
                                "compute_peak_rss_mb"),
                            "service_processes_rss_max_mb": current["max"],
-                           "service_rss_after_mb": _status("VmRSS")})
+                           "service_rss_after_mb": _status("VmRSS"),
+                           **({"denoise": {k: res[2]["denoise"].get(k) for k in ("path", "fallback")}}
+                              if name == "enhance" else {})})
             return res
         return wrapper
 

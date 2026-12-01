@@ -21,6 +21,7 @@ def main(argv=None):
     sub.add_parser("status", help="show processed bursts")
     r = sub.add_parser("reprocess", help="redo the enhanced and upscaled outputs of bursts already done")
     r.add_argument("--since", type=_iso, help="only bursts taken at or after this ISO time (UTC if no zone)")
+    r.add_argument("--force", action="store_true", help="redo bursts whose A already comes from the current DENOISE")
     r.add_argument("bursts", nargs="*", help="burst names like PhoneOS-20261201-085751 (default: all done bursts)")
     p = sub.add_parser("enhance", help="merge + develop local DNG frames")
     p.add_argument("frames", nargs="+")
@@ -41,7 +42,7 @@ def main(argv=None):
         if not cfg.api_key:
             logging.error("IMMICH_API_KEY is not set")
             return 1
-        print(json.dumps(service.Service(cfg).reprocess(args.bursts, args.since), indent=2))
+        print(json.dumps(service.Service(cfg).reprocess(args.bursts, args.since, args.force), indent=2))
     elif args.cmd == "status":
         for row in service.State(cfg.data_dir / "state.sqlite").rows():
             print(*row, sep="\t")

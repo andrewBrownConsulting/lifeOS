@@ -6,7 +6,7 @@ import pytest
 import tifffile
 
 from enhancer import denoise, dng, pipeline
-from enhancer.pipeline import LowMemory
+from enhancer.pipeline import LowMemory, OutOfMemory
 
 
 def scene(h, w):
@@ -263,10 +263,101 @@ def test_rewrite_merged_trims_old_dngs_and_keeps_white_balance(tmp_path):
     old = write_cfa(tmp_path / "old.dng", 300, 400, dead_rows=20, orientation=8)
     rep = pipeline.rewrite_merged(old, tmp_path / "new.dng")
     f = dng.read_dng(tmp_path / "new.dng")
-    assert rep["size"] == [280, 400] and f.cfa.shape == (280, 400) and f.orientation == 8
+    kept = 280 - pipeline.OLD_MERGE_MARGIN
+    assert rep["size"] == [kept, 400] and f.cfa.shape == (kept, 400) and f.orientation == 8
+    assert rep["trimmed"] == [0, 20 + pipeline.OLD_MERGE_MARGIN, 0, 0]
     assert f.neutral == pytest.approx((0.6, 1.0, 0.4), abs=1e-4)
     with tifffile.TiffFile(tmp_path / "new.dng") as t:
-        assert t.pages[0].shape == (280, 400)
+        assert t.pages[0].shape == (kept, 400)
+
+
+def test_rewrite_merged_drops_rows_an_old_merge_darkened_next_to_the_dead_band(tmp_path):
+    cfa = np.full((300, 400), 20000, np.uint16)
+    cfa[-20:] = 0
+    cfa[-26:-20] = 18000
+    dng.write_dng(tmp_path / "old.dng", cfa, "RGGB", neutral=[0.6, 1.0, 0.4], orientation=8)
+    pipeline.rewrite_merged(tmp_path / "old.dng", tmp_path / "new.dng")
+    f = dng.read_dng(tmp_path / "new.dng")
+    assert f.cfa.min() == 20000 and f.cfa.shape[1] == 400
+    untouched = write_cfa(tmp_path / "clean.dng", 300, 400)
+    assert pipeline.rewrite_merged(untouched, tmp_path / "clean2.dng")["size"] == [300, 400]
+
+
+def test_a_burst_is_trimmed_by_the_dead_rows_every_frame_shares(tmp_path):
+    paths = [write_cfa(tmp_path / "a.dng", dead_rows=20, seed=1), write_cfa(tmp_path / "b.dng", dead_rows=24, seed=2),
+             tmp_path / "dark.dng"]
+    dng.write_dng(paths[2], np.zeros((300, 400), np.uint16), "RGGB", neutral=[0.6, 1.0, 0.4])
+    frames = pipeline.read_burst(paths)
+    assert {f.cfa.shape for f in frames} == {(280, 400)}
+    assert dng.common_dead_edges([dng.read_dng(paths[2], trim=False)]) == (0, 0, 0, 0)
+
+
+def test_darktable_killed_by_the_kernel_is_out_of_memory_not_a_failure(tmp_path, monkeypatch):
+    script = tmp_path / "dt.sh"
+    script.write_text("#!/bin/sh\nkill -9 $$\n")
+    script.chmod(0o755)
+    monkeypatch.setenv("DARKTABLE_CLI", str(script))
+    monkeypatch.setenv("DT_CONFIG_TEMPLATE", str(tmp_path))
+    with pytest.raises(OutOfMemory):
+        pipeline.darktable(tmp_path / "in.dng", tmp_path / "out.jpg")
+    script.write_text("#!/bin/sh\nsleep 5\n")
+    with pytest.raises(RuntimeError) as e:
+        pipeline.darktable(tmp_path / "in.dng", tmp_path / "out.jpg", timeout=0.2)
+    assert not isinstance(e.value, OutOfMemory)
+
+
+def _suicide():
+    import os
+    import signal
+
+    os.kill(os.getpid(), signal.SIGKILL)
+
+
+def test_a_killed_child_is_out_of_memory():
+    with pytest.raises(OutOfMemory):
+        pipeline.in_child(_suicide)
+
+
+def test_nind_out_of_memory_retries_once_then_falls_back(tmp_path, monkeypatch):
+    dt = FakeDarktable()
+    monkeypatch.setattr(pipeline, "darktable", dt)
+    runs = []
+
+    def nind(merged, out, gate):
+        runs.append(1)
+        if len(runs) <= fails:
+            raise OutOfMemory("killed")
+        cv2.imwrite(str(out), np.zeros((8, 8, 3), np.uint8))
+        return {"guard": {"ok": True}}
+
+    monkeypatch.setattr(pipeline, "develop_nind", nind)
+    fails = 1
+    rep = pipeline.develop_enhanced(write_cfa(tmp_path / "m.dng"), tmp_path / "e.jpg", "nind")
+    assert rep["path"] == "nind" and rep["oom_attempts"] == 1 and len(runs) == 2 and dt.calls == []
+    assert "fallback" not in rep
+    runs.clear()
+    fails = 2
+    rep = pipeline.develop_enhanced(write_cfa(tmp_path / "m.dng"), tmp_path / "e.jpg", "nind")
+    assert rep["path"] == "darktable" and rep["fallback"].startswith("OutOfMemory") and len(runs) == 2
+    assert dt.styles() == [pipeline.DENOISE_STYLE]
+
+
+def test_out_of_memory_in_the_darktable_develop_defers_the_burst(tmp_path, monkeypatch):
+    def oom(*a, **k):
+        raise OutOfMemory("killed")
+
+    monkeypatch.setattr(pipeline, "darktable", oom)
+    with pytest.raises(OutOfMemory):
+        pipeline.develop_enhanced(write_cfa(tmp_path / "m.dng"), tmp_path / "e.jpg", "darktable")
+
+
+def test_bursts_above_the_size_limit_skip_the_ai_path(tmp_path, monkeypatch):
+    dt = FakeDarktable()
+    monkeypatch.setattr(pipeline, "darktable", dt)
+    monkeypatch.setattr(pipeline, "develop_nind", lambda *a, **k: pytest.fail("AI path used"))
+    monkeypatch.setattr(pipeline, "NIND_MAX_MP", 0.1)
+    rep = pipeline.develop_enhanced(write_cfa(tmp_path / "m.dng"), tmp_path / "e.jpg", "nind")
+    assert rep["path"] == "darktable" and "NIND_MAX_MP" in rep["fallback"] and dt.styles() == [pipeline.DENOISE_STYLE]
 
 
 def test_no_black_strip_on_the_right_of_a_rotated_burst(tmp_path):

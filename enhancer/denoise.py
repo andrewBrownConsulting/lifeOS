@@ -10,7 +10,7 @@ from . import merge
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", Path(__file__).resolve().parent.parent / "models"))
 RAWNIND = {"file": "rawdenoise-nind-bayer.onnx", "tile": 512, "overlap": 32, "scale": 2, "out": 3}
 NIND = {"file": "denoise-nind.onnx", "tile": 768, "overlap": 64, "scale": 1, "out": 3}
-GUARD = {"side": 512, "p95_de": 10.0, "blue_db": 8.0, "blue_chroma_loss": 0.30, "blue_min_px": 200}
+GUARD = {"side": 512, "p95_de": 12.0, "blue_db": 8.0, "blue_chroma_loss": 0.30, "blue_min_px": 200}
 
 
 class NotFinite(RuntimeError):

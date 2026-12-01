@@ -57,7 +57,7 @@ def _black_tile(page):
     return np.tile(vals.reshape(rows, cols), (2 // rows, 2 // cols)).astype(np.float32)
 
 
-def read_dng(path):
+def read_dng(path, trim=True):
     with tifffile.TiffFile(path) as tif:
         ifd0 = tif.pages[0]
         page = _cfa_page(tif)
@@ -82,7 +82,7 @@ def read_dng(path):
             vals = np.atleast_1d(np.array(neutral, dtype=np.float64))
             neutral = tuple(float(x) for x in (vals[0::2] / vals[1::2] if vals.size == 6 else vals))
         return RawFrame(
-            cfa=trim_dead_edges(cfa, float(black.min())),
+            cfa=trim_dead_edges(cfa, float(black.min())) if trim else cfa,
             pattern=pattern,
             black=black,
             white=white,
@@ -108,11 +108,30 @@ def dead_edges(cfa, black):
     return _dead_run(rows), _dead_run(rows[::-1]), _dead_run(cols), _dead_run(cols[::-1])
 
 
-def trim_dead_edges(cfa, black):
-    top, bottom, left, right = dead_edges(cfa, black)
+def crop(cfa, edges):
+    top, bottom, left, right = edges
     if not (top or bottom or left or right):
         return cfa
     return cfa[top:cfa.shape[0] - bottom, left:cfa.shape[1] - right]
+
+
+def trim_dead_edges(cfa, black):
+    return crop(cfa, dead_edges(cfa, black))
+
+
+def has_signal(frame):
+    return bool(frame.cfa.max() > frame.black.min())
+
+
+def common_dead_edges(frames):
+    edges = [dead_edges(f.cfa, float(f.black.min())) for f in frames if has_signal(f)]
+    if not edges:
+        return (0, 0, 0, 0)
+    return tuple(min(e[i] for e in edges) for i in range(4))
+
+
+def with_margin(edges, margin):
+    return tuple(e + margin if e else 0 for e in edges)
 
 
 def _rationals(values, signed=False, den=1_000_000):

@@ -8,10 +8,12 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 import cv2
 import numpy as np
+import tifffile
 
 from . import denoise, dng, merge, superres, upscale
 
@@ -19,10 +21,16 @@ log = logging.getLogger("enhancer")
 DENOISE_MODES = ("nind", "darktable", "off")
 DENOISE_STYLE = "pretty-denoise"
 GUARD_REF_SIDE = 1024
+NIND_MAX_MP = float(os.environ.get("NIND_MAX_MP", "8"))
+OLD_MERGE_MARGIN = 8
 COLOR_CONFIG = Path(os.environ.get("COLOR_CONFIG", Path(__file__).resolve().parent.parent / "config" / "color.json"))
 
 
 class LowMemory(RuntimeError):
+    pass
+
+
+class OutOfMemory(LowMemory):
     pass
 
 
@@ -41,8 +49,11 @@ def peak_rss_mb():
 
 
 def in_child(fn, *args):
-    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-        return pool.submit(fn, *args).result()
+    try:
+        with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+            return pool.submit(fn, *args).result()
+    except BrokenProcessPool as e:
+        raise OutOfMemory(f"{getattr(fn, '__name__', fn)} child was killed, most likely out of memory") from e
 
 
 def _pass():
@@ -50,7 +61,10 @@ def _pass():
 
 
 def read_burst(paths):
-    frames = [dng.read_dng(p) for p in paths]
+    frames = [dng.read_dng(p, trim=False) for p in paths]
+    edges = dng.common_dead_edges(frames)
+    for f in frames:
+        f.cfa = dng.crop(f.cfa, edges)
     first = frames[0]
     for f in frames[1:]:
         if f.cfa.shape != first.cfa.shape or f.pattern != first.pattern:
@@ -95,11 +109,13 @@ def merge_burst(paths, out_dng):
 
 
 def rewrite_merged(src_dng, out_dng):
-    f = dng.read_dng(src_dng)
+    f = dng.read_dng(src_dng, trim=False)
+    edges = dng.with_margin(dng.dead_edges(f.cfa, float(f.black.min())), OLD_MERGE_MARGIN)
+    f.cfa = dng.crop(f.cfa, edges)
     neutral = list(f.neutral) if f.neutral else merge.gray_world(merge.split(f.cfa.astype(np.float32) / 65535),
                                                                   f.pattern)
     write_merged(out_dng, np.ascontiguousarray(f.cfa), f.pattern, neutral, f)
-    return {"size": list(f.cfa.shape), "neutral": neutral}
+    return {"size": list(f.cfa.shape), "neutral": neutral, "trimmed": list(edges)}
 
 
 def superres_burst(paths, scale=2.0, neutral=None):
@@ -221,13 +237,18 @@ def darktable(in_path, out_path, style="pretty", quality=92, max_side=None, time
         ]
         t0 = time.monotonic()
         proc = subprocess.Popen(cmd, stdout=output, stderr=subprocess.STDOUT)
-        timer = threading.Timer(timeout, proc.kill)
+        timed_out = threading.Event()
+        timer = threading.Timer(timeout, lambda: (timed_out.set(), proc.kill()))
         timer.start()
         try:
             _, status, usage = os.wait4(proc.pid, 0)
         finally:
             timer.cancel()
         proc.returncode = os.waitstatus_to_exitcode(status)
+        if proc.returncode == -9 and not timed_out.is_set():
+            tmp_out.unlink(missing_ok=True)
+            raise OutOfMemory(f"darktable-cli was killed (-9) after {round(usage.ru_maxrss / 1024)} MB, "
+                              "most likely out of memory")
         if proc.returncode != 0 or not tmp_out.exists():
             tmp_out.unlink(missing_ok=True)
             output.seek(0)
@@ -238,6 +259,12 @@ def darktable(in_path, out_path, style="pretty", quality=92, max_side=None, time
 
 def develop(in_dng, out_jpg, quality=92, style="pretty"):
     return darktable(in_dng, out_jpg, style=style, quality=quality)["s"]
+
+
+def megapixels(path):
+    with tifffile.TiffFile(path) as tif:
+        page = dng._cfa_page(tif)
+        return page.shape[0] * page.shape[1] / 1e6
 
 
 def to16(rgb):
@@ -308,18 +335,32 @@ def develop_enhanced(merged_dng, out_jpg, mode="nind", gate=_pass):
         raise ValueError(f"unknown DENOISE {mode!r}; use one of {', '.join(DENOISE_MODES)}")
     t0 = time.monotonic()
     report = {"requested": mode, "path": mode}
-    if mode == "nind":
-        try:
-            report.update(develop_nind(merged_dng, out_jpg, gate))
-            if report["guard"]["ok"]:
-                report["total_s"] = round(time.monotonic() - t0, 2)
-                return report
-            report["fallback"] = "colour guard: " + report["guard"]["why"]
-        except LowMemory:
-            raise
-        except Exception as e:
-            log.exception("nind denoise of %s failed; falling back to darktable", Path(merged_dng).name)
-            report["fallback"] = f"{type(e).__name__}: {e}"[:500]
+    if mode == "nind" and (mp := megapixels(merged_dng)) > NIND_MAX_MP:
+        report["fallback"] = f"{mp:.1f} MP is above NIND_MAX_MP={NIND_MAX_MP:g}"
+        log.info("%s: %s; using the darktable denoise", Path(merged_dng).name, report["fallback"])
+        report["path"] = "darktable"
+    if report["path"] == "nind":
+        for attempt in (1, 2):
+            try:
+                report.update(develop_nind(merged_dng, out_jpg, gate))
+                if report["guard"]["ok"]:
+                    report.pop("fallback", None)
+                    report["total_s"] = round(time.monotonic() - t0, 2)
+                    return report
+                report["fallback"] = "colour guard: " + report["guard"]["why"]
+                break
+            except OutOfMemory as e:
+                log.warning("nind denoise of %s ran out of memory (attempt %d): %s", Path(merged_dng).name,
+                            attempt, e)
+                report["fallback"] = f"OutOfMemory: {e}"[:500]
+                report["oom_attempts"] = attempt
+                gate()
+            except LowMemory:
+                raise
+            except Exception as e:
+                log.exception("nind denoise of %s failed; falling back to darktable", Path(merged_dng).name)
+                report["fallback"] = f"{type(e).__name__}: {e}"[:500]
+                break
         report["path"] = "darktable"
     if report["path"] == "darktable":
         gate()
@@ -327,6 +368,8 @@ def develop_enhanced(merged_dng, out_jpg, mode="nind", gate=_pass):
             report["develop"] = darktable(merged_dng, out_jpg, style=DENOISE_STYLE)
             report["total_s"] = round(time.monotonic() - t0, 2)
             return report
+        except LowMemory:
+            raise
         except Exception as e:
             log.exception("darktable denoise of %s failed; developing without denoise", Path(merged_dng).name)
             report["fallback"] = "; ".join(x for x in (report.get("fallback"), f"{type(e).__name__}: {e}"[:500]) if x)

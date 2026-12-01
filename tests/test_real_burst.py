@@ -18,7 +18,7 @@ def test_real_burst_goes_through_rawnind_then_nind(tmp_path):
     assert len(paths) >= 2
     jpg, _, report = pipeline.enhance(paths, tmp_path, BURST, denoise_mode="nind")
     den = report["denoise"]
-    assert den["requested"] == "nind" and den["path"] in ("nind", "darktable"), den
+    assert den["requested"] == "nind" and den["path"] == "nind", den
     assert den["rawnind"]["rawnind_device"] == "CPU" and "guard" in den, den
     img = cv2.imread(str(jpg))
     assert img.shape[:2] == (2328, 1728)
