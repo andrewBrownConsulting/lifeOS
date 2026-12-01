@@ -36,7 +36,7 @@ class Config:
     fallback_scan_seconds: float = 3600
     reconnect_max_seconds: float = 300
     low_memory_retry_seconds: int = 300
-    frame_pattern: str = r"^frame-\d+\.dng$"
+    frame_pattern: str = r"(?:^|[-_])frame-\d+\.dng$"
     name_hint: str = "frame-"
     model_match: str = "OnePlus 6"
     lone_settle_seconds: int = 21600
@@ -60,7 +60,7 @@ class Config:
             quiet_seconds=float(os.environ.get("QUIET_SECONDS", "45")),
             fallback_scan_seconds=float(os.environ.get("FALLBACK_SCAN_SECONDS", "3600")),
             reconnect_max_seconds=float(os.environ.get("RECONNECT_MAX_SECONDS", "300")),
-            frame_pattern=os.environ.get("FRAME_PATTERN", r"^frame-\d+\.dng$"),
+            frame_pattern=os.environ.get("FRAME_PATTERN", r"(?:^|[-_])frame-\d+\.dng$"),
             name_hint=os.environ.get("FRAME_NAME_HINT", "frame-"),
             model_match=os.environ.get("MODEL_MATCH", "OnePlus 6"),
             lone_settle_seconds=int(os.environ.get("LONE_SETTLE_SECONDS", "21600")),
@@ -108,7 +108,7 @@ def _parse_time(s):
 
 
 def _frame_no(asset):
-    m = re.search(r"(\d+)", asset["originalFileName"])
+    m = re.search(r"frame-(\d+)", asset["originalFileName"], re.I)
     return int(m.group(1)) if m else 0
 
 
@@ -132,12 +132,12 @@ class Service:
         return bool(cam) and self.cfg.model_match.lower() in cam.lower()
 
     def _is_frame(self, a):
-        if a.get("isTrashed") or not self.rx.match(a.get("originalFileName", "")):
+        if a.get("isTrashed") or not self.rx.search(a.get("originalFileName", "")):
             return False
         return self._camera_matches(a)
 
     def may_be_frame(self, a):
-        if not isinstance(a, dict) or not self.rx.match(a.get("originalFileName") or ""):
+        if not isinstance(a, dict) or not self.rx.search(a.get("originalFileName") or ""):
             return False
         exif = a.get("exifInfo") or {}
         return not (exif.get("make") or exif.get("model")) or self._camera_matches(a)

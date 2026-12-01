@@ -312,3 +312,17 @@ def test_keep_mode_leaves_frames_untouched(mock, frames, tmp_path):
     assert trashes(mock) == [] and not mock.deleted
     assert not any(mock.assets[i]["isTrashed"] for i in ids)
     assert service(mock, tmp_path, delete_frames="keep").run_once() == {}
+
+
+def test_phoneos_named_frames_are_a_burst_in_frame_order(mock, frames, tmp_path):
+    named = []
+    for i, p in enumerate(reversed(frames), 1):
+        dest = tmp_path / f"PhoneOS-20261201-070435-frame-{len(frames) - i + 1:02d}.dng"
+        dest.write_bytes(p.read_bytes())
+        named.append(dest)
+    ids = [mock.add_asset(p, CAPTURED, created=UPLOADED) for p in named]
+    mock.make_stack(ids)
+    svc = service(mock, tmp_path, delete_frames="keep")
+    bursts = svc.discover()
+    assert len(bursts) == 1
+    assert [a["originalFileName"][-12:] for a in bursts[0].assets] == [f"frame-{n:02d}.dng" for n in range(1, len(frames) + 1)]
