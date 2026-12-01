@@ -6,8 +6,9 @@ OUT=${OUT:-$PWD/test-out}
 WORK=${WORK:-$PWD/test-out/work}
 mkdir -p "$OUT" "$WORK"
 docker build -q -t photo-enhancer:latest . >/dev/null
-run() { docker run --rm --user "$(id -u):$(id -g)" --memory 4500m --memory-swap 4500m --cpus 4 -v "$OP6":/test-input/op6.dng:ro -v "$OUT":/out -v "$WORK":/work -e TEST_OUT=/out photo-enhancer:latest nice -n 10 "$@"; }
+run() { docker run --rm --user "$(id -u):$(id -g)" --memory 4500m --memory-swap 4500m --cpus 4 --device /dev/dri --group-add "${RENDER_GID:-990}" -v "$OP6":/test-input/op6.dng:ro -v "$OUT":/out -v "$WORK":/work -e TEST_OUT=/out photo-enhancer:latest nice -n 10 "$@"; }
 run python -m pytest -p no:cacheprovider -q -s tests
 run python -m tests.bench generate /work
 run python -m tests.bench run /work /out
+run python -m tests.compare /out/compare /work/compare /out/bench.json
 rm -rf "$WORK"

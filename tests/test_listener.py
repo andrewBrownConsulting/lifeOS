@@ -30,7 +30,8 @@ def listen(mock, tmp_path):
     made = []
 
     def make(**kw):
-        opts = {"settle_seconds": 0, "quiet_seconds": QUIET, "reconnect_max_seconds": 1, **kw}
+        opts = {"settle_seconds": 0, "quiet_seconds": QUIET, "reconnect_max_seconds": 1, "output_superres": False,
+                "output_upscaled": False, **kw}
         cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", **opts)
         lst = Listener(Service(cfg, mem_available=lambda: None), cfg, socket_url=mock.socket_url).start()
         made.append(lst)

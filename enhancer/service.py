@@ -15,6 +15,16 @@ from .state import State
 log = logging.getLogger("enhancer")
 
 
+STACK_ORDER = ("jpeg", "superres", "upscaled", "dng")
+
+
+def _flag(name, default):
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 @dataclass
 class Config:
     url: str
@@ -33,6 +43,11 @@ class Config:
     cluster_seconds: int = 5
     min_free_mb: int = 4000
     delete_frames: str = "permanent"
+    output_superres: bool = True
+    output_upscaled: bool = True
+    sr_scale: float = 2.0
+    extra_max_attempts: int = 3
+    extra_retry_seconds: int = 1800
 
     @classmethod
     def from_env(cls):
@@ -51,7 +66,16 @@ class Config:
             lone_settle_seconds=int(os.environ.get("LONE_SETTLE_SECONDS", "21600")),
             delete_frames=os.environ.get("DELETE_FRAMES", "permanent").strip().lower(),
             min_free_mb=int(os.environ.get("MIN_FREE_MB", "4000")),
+            output_superres=_flag("OUTPUT_SUPERRES", True),
+            output_upscaled=_flag("OUTPUT_UPSCALED", True),
+            sr_scale=float(os.environ.get("SR_SCALE", "2")),
+            extra_max_attempts=int(os.environ.get("EXTRA_MAX_ATTEMPTS", "3")),
+            extra_retry_seconds=int(os.environ.get("EXTRA_RETRY_SECONDS", "1800")),
         )
+
+    @property
+    def extras(self):
+        return [k for k, on in (("superres", self.output_superres), ("upscaled", self.output_upscaled)) if on]
 
 
 @dataclass
@@ -201,13 +225,12 @@ class Service:
         self.state.set(key, "uploading", outputs={kind: ref}, retry_after=0)
         return ref["id"]
 
-    def _enhance(self, burst, work, name, outputs):
-        files = outputs.get("files") or {}
-        if files and all(Path(files[k]).exists() for k in ("jpeg", "dng")):
-            return Path(files["jpeg"]), Path(files["dng"]), outputs.get("report") or {}
+    def _check_memory(self):
         free = self.mem_available()
         if free is not None and free < self.cfg.min_free_mb:
             raise LowMemory(f"only {free} MB available, need {self.cfg.min_free_mb} MB")
+
+    def _download_frames(self, burst, work):
         paths = []
         for i, a in enumerate(burst.assets, 1):
             dest = work / f"frame-{i:02d}.dng"
@@ -216,24 +239,95 @@ class Service:
             if a.get("checksum") and sha1_b64(dest) != a["checksum"]:
                 raise RuntimeError(f"download checksum mismatch for {a['id']}")
             paths.append(dest)
+        return paths
+
+    def _enhance(self, burst, work, name, outputs):
+        files = outputs.get("files") or {}
+        if all(files.get(k) and Path(files[k]).exists() for k in ("jpeg", "dng")):
+            return Path(files["jpeg"]), Path(files["dng"]), outputs.get("report") or {}
+        self._check_memory()
+        paths = self._download_frames(burst, work)
         jpg, merged, report = pipeline.enhance(paths, work / "out", name)
         report = {k: report[k] for k in ("frames", "reference", "neutral", "merge_s", "develop_s") if k in report}
-        outputs["files"] = {"jpeg": str(jpg), "dng": str(merged)}
+        outputs["files"] = {**files, "jpeg": str(jpg), "dng": str(merged)}
         outputs["report"] = report
         self.state.set(burst.key, "developed", burst.ids, outputs={"files": outputs["files"], "report": report},
                        retry_after=0)
         return jpg, merged, report
 
-    def _stack(self, jpg_id, dng_id):
-        current = self.client.asset(jpg_id).get("stack")
-        if current and current.get("primaryAssetId") == jpg_id:
-            stack = self.client.stack(current["id"])
+    def _enhanced_jpeg(self, work, name, outputs):
+        path = Path((outputs.get("files") or {}).get("jpeg") or work / "out" / f"{name}-enhanced.jpg")
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.client.download(outputs["jpeg"]["id"], path)
+        if sha1_b64(path) != outputs["jpeg"]["checksum"]:
+            raise RuntimeError("enhanced JPEG on disk does not match the uploaded one")
+        return path
+
+    def _make_extra(self, kind, burst, work, name, outputs):
+        files = outputs.get("files") or {}
+        if files.get(kind) and Path(files[kind]).exists():
+            return Path(files[kind])
+        self._check_memory()
+        if kind == "superres":
+            neutral = (outputs.get("report") or {}).get("neutral")
+            path, report = pipeline.make_superres(self._download_frames(burst, work), work / "out", name,
+                                                  self.cfg.sr_scale, neutral)
         else:
-            stack = self.client.create_stack([jpg_id, dng_id])
-        ids = {x["id"] for x in stack.get("assets", [])}
-        if stack.get("primaryAssetId") != jpg_id or not {jpg_id, dng_id} <= ids:
+            path, report = pipeline.make_upscaled(self._enhanced_jpeg(work, name, outputs), work / "out", name)
+        outputs["files"] = {**files, kind: str(path)}
+        outputs.setdefault("reports", {})[kind] = report
+        self.state.set(burst.key, "extras", outputs={"files": outputs["files"], "reports": outputs["reports"]},
+                       retry_after=0)
+        return path
+
+    def _extras(self, burst, work, name, created, outputs, dry_run=False):
+        tries = outputs.setdefault("extras", {})
+        made, pending = [], []
+        for kind in self.cfg.extras:
+            if not dry_run and self._confirmed(outputs.get(kind)):
+                continue
+            info = tries.setdefault(kind, {"attempts": 0})
+            if info["attempts"] >= self.cfg.extra_max_attempts:
+                continue
+            info["attempts"] += 1
+            self.state.set(burst.key, "extras", outputs={"extras": tries}, retry_after=0)
+            try:
+                path = self._make_extra(kind, burst, work, name, outputs)
+                if not dry_run:
+                    self._upload(burst.key, kind, path, created, outputs)
+                info.pop("error", None)
+                made.append(kind)
+            except LowMemory:
+                info["attempts"] -= 1
+                self.state.set(burst.key, "extras", outputs={"extras": tries}, retry_after=0)
+                raise
+            except Exception as e:
+                log.exception("%s output of %s failed (attempt %d of %d)", kind, burst.key, info["attempts"],
+                              self.cfg.extra_max_attempts)
+                info["error"] = str(e)[:500]
+                if info["attempts"] < self.cfg.extra_max_attempts:
+                    pending.append(kind)
+            self.state.set(burst.key, "extras", outputs={"extras": tries}, retry_after=0)
+        return made, pending
+
+    def _stack(self, ids):
+        current = self.client.asset(ids[0]).get("stack")
+        if current and current.get("primaryAssetId") == ids[0]:
+            stack = self.client.stack(current["id"])
+            if set(ids) <= {x["id"] for x in stack.get("assets", [])}:
+                return stack["id"]
+        stack = self.client.create_stack(ids)
+        have = {x["id"] for x in stack.get("assets", [])}
+        if stack.get("primaryAssetId") != ids[0] or not set(ids) <= have:
             raise RuntimeError(f"stack not confirmed: {stack}")
         return stack["id"]
+
+    def _stack_outputs(self, burst, outputs):
+        ids = [outputs[k]["id"] for k in STACK_ORDER if k in ("jpeg", "dng") or self._confirmed(outputs.get(k))]
+        stack_id = self._stack(ids)
+        self.state.set(burst.key, "stacked", burst.ids, outputs={"stack": stack_id}, retry_after=0)
+        return stack_id
 
     def _check_trash_is_soft(self):
         if self.client.server_features().get("trash") is not True:
@@ -268,15 +362,7 @@ class Service:
         outputs = dict((self.state.get(burst.key) or {}).get("outputs") or {})
         try:
             if self.cfg.dry_run:
-                jpg, _, _ = self._enhance(burst, work, name, outputs)
-                keep = self.cfg.data_dir / "dry-run" / name
-                keep.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(jpg, keep / jpg.name)
-                self.state.set(burst.key, "dry-run", burst.ids,
-                               outputs={"preview": str(keep / jpg.name), "files": {}})
-                shutil.rmtree(work, ignore_errors=True)
-                log.info("DRY_RUN %s: kept %s, Immich untouched", burst.key, keep / jpg.name)
-                return "dry-run"
+                return self._dry_run(burst, work, name, created, outputs)
             have = {k: self._confirmed(outputs.get(k)) for k in ("jpeg", "dng")}
             if not all(have.values()):
                 jpg, merged, _ = self._enhance(burst, work, name, outputs)
@@ -284,13 +370,25 @@ class Service:
                     self._upload(burst.key, "jpeg", jpg, created, outputs)
                 if not have["dng"]:
                     self._upload(burst.key, "dng", merged, created, outputs)
-            jpg_id, dng_id = outputs["jpeg"]["id"], outputs["dng"]["id"]
-            stack_id = self._stack(jpg_id, dng_id)
-            self.state.set(burst.key, "trashing", burst.ids, outputs={"stack": stack_id}, retry_after=0)
+            stack_id = self._stack_outputs(burst, outputs)
+            made, pending = self._extras(burst, work, name, created, outputs)
+            if made:
+                stack_id = self._stack_outputs(burst, outputs)
+            missing = [k for k in self.cfg.extras if not self._confirmed(outputs.get(k))]
+            if pending:
+                self.state.set(burst.key, "partial", burst.ids, outputs={"missing": missing},
+                               error="; ".join(f"{k}: {outputs['extras'][k].get('error')}" for k in pending),
+                               retry_after=self.cfg.extra_retry_seconds)
+                log.warning("burst %s shipped without %s; will retry", burst.key, ", ".join(pending))
+                return "partial"
+            self.state.set(burst.key, "trashing", burst.ids, outputs={"stack": stack_id, "missing": missing},
+                           retry_after=0)
             how = self._remove_frames(burst.ids, outputs)
             self.state.set(burst.key, "done", burst.ids)
             shutil.rmtree(work, ignore_errors=True)
-            log.info("done %s -> jpeg %s, dng %s; %d frames %s", burst.key, jpg_id, dng_id, len(burst.ids), how)
+            shipped = [k for k in STACK_ORDER if k in ("jpeg", "dng") or k in self.cfg.extras and k not in missing]
+            log.info("done %s -> stack %s %s%s; %d frames %s", burst.key, stack_id, shipped,
+                     f", missing {missing}" if missing else "", len(burst.ids), how)
             return "done"
         except LowMemory as e:
             log.warning("burst %s deferred: %s", burst.key, e)
@@ -299,6 +397,23 @@ class Service:
             log.exception("burst %s failed; keeping everything", burst.key)
             self.state.set(burst.key, "failed", burst.ids, error=str(e)[:1000])
             return "failed"
+
+    def _dry_run(self, burst, work, name, created, outputs):
+        jpg, _, _ = self._enhance(burst, work, name, outputs)
+        outputs["jpeg"] = {"id": None, "checksum": sha1_b64(jpg)}
+        self._extras(burst, work, name, created, outputs, dry_run=True)
+        keep = self.cfg.data_dir / "dry-run" / name
+        keep.mkdir(parents=True, exist_ok=True)
+        previews = []
+        for kind in ("jpeg", *self.cfg.extras):
+            src = (outputs.get("files") or {}).get(kind)
+            if src and Path(src).exists():
+                shutil.copy2(src, keep / Path(src).name)
+                previews.append(str(keep / Path(src).name))
+        self.state.set(burst.key, "dry-run", burst.ids, outputs={"preview": previews, "files": {}, "extras": {}})
+        shutil.rmtree(work, ignore_errors=True)
+        log.info("DRY_RUN %s: kept %s, Immich untouched", burst.key, previews)
+        return "dry-run"
 
     def _finish_trashed(self):
         for key in self.state.with_status("trashing"):

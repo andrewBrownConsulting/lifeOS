@@ -9,3 +9,5 @@ python-engineio==4.10.1
 websocket-client==1.8.0
 uvicorn==0.32.1
 websockets==13.1
+numba==0.61.2
+openvino==2025.2.0

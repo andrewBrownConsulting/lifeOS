@@ -15,6 +15,10 @@ services:
       DATA_DIR: /data
     volumes:
       - ./data:/data
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-990}"
     mem_limit: 4500m
     memswap_limit: 4500m
     cpus: 4

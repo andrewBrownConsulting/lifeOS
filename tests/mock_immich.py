@@ -63,9 +63,14 @@ class MockImmich:
 
     def make_stack(self, ids, emit=True):
         sid = str(uuid.uuid4())
-        self.stacks[sid] = {"id": sid, "primaryAssetId": ids[0], "assetIds": list(ids)}
-        for a in ids:
-            self.assets[a]["stack"] = {"id": sid, "primaryAssetId": ids[0], "assetCount": len(ids)}
+        members = list(ids)
+        for old in [k for k, v in self.stacks.items() if v["primaryAssetId"] in ids]:
+            members += [a for a in self.stacks.pop(old)["assetIds"] if a not in members]
+        for v in self.stacks.values():
+            v["assetIds"] = [a for a in v["assetIds"] if a not in members]
+        self.stacks[sid] = {"id": sid, "primaryAssetId": ids[0], "assetIds": members}
+        for a in members:
+            self.assets[a]["stack"] = {"id": sid, "primaryAssetId": ids[0], "assetCount": len(members)}
         if emit:
             self.emit("on_asset_stack_update")
         return sid

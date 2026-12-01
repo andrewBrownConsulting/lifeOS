@@ -50,4 +50,6 @@ class State:
         return [r[0] for r in self.db.execute("select key from bursts where status=?", (status,)).fetchall()]
 
     def rows(self):
-        return self.db.execute("select key, status, attempts, error from bursts order by updated").fetchall()
+        rows = self.db.execute("select key, status, attempts, error, outputs from bursts order by updated").fetchall()
+        return [(k, st, n, err, ",".join(json.loads(out or "{}").get("missing") or []) or "-")
+                for k, st, n, err, out in rows]

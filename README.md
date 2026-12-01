@@ -2,6 +2,14 @@
 
 Background service for the home server. It finds PhoneOS camera bursts in Immich (stacks of `frame-NN.dng` from the OnePlus 6), aligns and merges the frames into one low-noise raw, develops it with darktable, uploads the JPEG and the merged DNG as a new stack, then permanently deletes the original frames to save space (`DELETE_FRAMES=trash` moves them to the Immich trash instead, `DELETE_FRAMES=keep` leaves them alone).
 
+Every burst gives three JPEGs, uploaded with the merged DNG as one Immich stack in the order enhanced, superres, upscaled, merged DNG, with the enhanced JPEG on top:
+
+- `-enhanced.jpg` (A): align + merge into a Bayer DNG, developed by darktable with the `pretty` style.
+- `-superres.jpg` (B): handheld multi-frame super-resolution (Wronski et al. 2019, as in the IPOL 2023 open version by Lafenetre et al.), ported to the CPU with numba (`enhancer/superres.py`). The raw Bayer frames are aligned (DIS optical flow, a RANSAC homography refined with ECC, local flow kept where the scene moves), then every output pixel gathers the nearby raw samples of all frames with anisotropic kernels shaped by the local structure tensor and a per-frame robustness weight. Demosaic, merge and upscale happen in that one step. The result (`SR_SCALE`, default 2) is written as a LinearRaw DNG with the same ColorMatrix and the white balance of A and developed with the same style. darktable cannot develop a 64 MP image inside the 4.5 GB cap (it is killed in local contrast), so images over `DT_TILE_MP` (12) are developed in overlapping tiles and feathered together.
+- `-upscaled.jpg` (C): A run through Real-ESRGAN `realesr-general-x4v3` (converted to ONNX by `docker/convert_realesrgan.py`, output scaled to 2x) with OpenVINO on the Intel UHD 630 (`/dev/dri`), falling back to the CPU. `UPSCALER_MODEL=realplksr` uses darktable 5.6's RealPLKSR model instead (better detail, about 15 min per burst).
+
+`OUTPUT_SUPERRES` and `OUTPUT_UPSCALED` (default on) switch B and C off. A and the DNG always ship first; if B or C fails it is retried after `EXTRA_RETRY_SECONDS` (1800) up to `EXTRA_MAX_ATTEMPTS` (3, a crash counts as an attempt), and the state records what is missing (`outputs.missing`). Frames are not deleted while an extra is still waiting for a retry. Uploads that are already confirmed in Immich are never sent again.
+
 Colour is not calibrated yet: `config/color.json` holds a placeholder ColorMatrix. Swap it after calibrating the IMX371; the merged DNGs keep the linear raw data so old bursts can be redeveloped.
 
 ## Run
@@ -30,3 +38,5 @@ One-off and local commands:
 ## Tests
 
     ./run-tests.sh   # on the host; needs ~/photo-pipeline/in/op6.dng
+
+`python -m tests.compare OUT WORK [bench.json]` builds the A/B/C comparison: op6.dng is the ground truth, 8 low-resolution Bayer frames are made from it with handheld shifts, rotation and noise, and all outputs are scored against the truth at the same size (`compare.json`, `compare_crops.jpg`).

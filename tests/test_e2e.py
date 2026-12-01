@@ -37,6 +37,7 @@ class Killed(BaseException):
 
 
 def service(mock, tmp_path, mem=lambda: None, **kw):
+    kw = {"output_superres": False, "output_upscaled": False, **kw}
     cfg = Config(url=mock.url, api_key="test-key", data_dir=tmp_path / "data", **kw)
     return Service(cfg, now=LATER, mem_available=mem)
 
@@ -292,9 +293,9 @@ def test_output_trashed_before_delete_keeps_frames(mock, frames, tmp_path):
     svc = service(mock, tmp_path)
     real = svc._stack
 
-    def stack_then_user_trashes_jpeg(jpg_id, dng_id):
-        sid = real(jpg_id, dng_id)
-        mock.assets[jpg_id]["isTrashed"] = True
+    def stack_then_user_trashes_jpeg(ids):
+        sid = real(ids)
+        mock.assets[ids[0]]["isTrashed"] = True
         return sid
 
     svc._stack = stack_then_user_trashes_jpeg

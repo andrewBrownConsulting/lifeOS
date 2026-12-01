@@ -5,6 +5,7 @@ import numpy as np
 import tifffile
 
 CFA = 32803
+LINEAR_RAW = 34892
 COLORS = "RGB"
 
 
@@ -97,22 +98,15 @@ def _rationals(values, signed=False, den=1_000_000):
     return out
 
 
-def write_dng(path, cfa16, pattern, *, white=65535, black=0, neutral=None, color_matrix=None, illuminant=21,
-              orientation=1, make="", model="", unique_model="photo-enhancer", datetime_original="",
-              software="photo-enhancer", extra=None):
+def _common_tags(*, neutral, color_matrix, illuminant, orientation, make, model, unique_model, datetime_original,
+                 extra):
     tags = [
         (271, 2, 0, make or "Unknown", True),
         (272, 2, 0, model or "Unknown", True),
         (274, 3, 1, int(orientation), True),
-        (33421, 3, 2, (2, 2), True),
-        (33422, 1, 4, bytes(COLORS.index(c) for c in pattern), True),
         (50706, 1, 4, (1, 4, 0, 0), True),
         (50707, 1, 4, (1, 1, 0, 0), True),
         (50708, 2, 0, unique_model, True),
-        (50710, 1, 3, (0, 1, 2), True),
-        (50711, 3, 1, 1, True),
-        (50714, 4, 1, int(black), True),
-        (50717, 4, 1, int(white), True),
     ]
     if color_matrix is not None:
         flat = [float(x) for row in color_matrix for x in row]
@@ -126,6 +120,23 @@ def write_dng(path, cfa16, pattern, *, white=65535, black=0, neutral=None, color
             tags.append((code, 5, 1, _rationals([value[0] / value[1]] if isinstance(value, tuple) else [value]), True))
         elif code == 34855:
             tags.append((code, 3, 1, int(value if not isinstance(value, tuple) else value[0]), True))
+    return tags
+
+
+def write_dng(path, cfa16, pattern, *, white=65535, black=0, neutral=None, color_matrix=None, illuminant=21,
+              orientation=1, make="", model="", unique_model="photo-enhancer", datetime_original="",
+              software="photo-enhancer", extra=None):
+    tags = _common_tags(neutral=neutral, color_matrix=color_matrix, illuminant=illuminant, orientation=orientation,
+                        make=make, model=model, unique_model=unique_model, datetime_original=datetime_original,
+                        extra=extra)
+    tags += [
+        (33421, 3, 2, (2, 2), True),
+        (33422, 1, 4, bytes(COLORS.index(c) for c in pattern), True),
+        (50710, 1, 3, (0, 1, 2), True),
+        (50711, 3, 1, 1, True),
+        (50714, 4, 1, int(black), True),
+        (50717, 4, 1, int(white), True),
+    ]
     tifffile.imwrite(
         path,
         np.ascontiguousarray(cfa16, dtype=np.uint16),
@@ -133,6 +144,26 @@ def write_dng(path, cfa16, pattern, *, white=65535, black=0, neutral=None, color
         subfiletype=0,
         software=software,
         metadata=None,
+        extratags=tags,
+    )
+
+
+def write_linear_dng(path, rgb16, *, neutral=None, color_matrix=None, illuminant=21, orientation=1, make="",
+                     model="", unique_model="photo-enhancer", datetime_original="", software="photo-enhancer",
+                     extra=None):
+    tags = _common_tags(neutral=neutral, color_matrix=color_matrix, illuminant=illuminant, orientation=orientation,
+                        make=make, model=model, unique_model=unique_model, datetime_original=datetime_original,
+                        extra=extra)
+    tags += [(50714, 4, 3, (0, 0, 0), True), (50717, 4, 3, (65535, 65535, 65535), True)]
+    tifffile.imwrite(
+        path,
+        np.ascontiguousarray(rgb16, dtype=np.uint16),
+        photometric=LINEAR_RAW,
+        planarconfig="contig",
+        subfiletype=0,
+        software=software,
+        metadata=None,
+        rowsperstrip=64,
         extratags=tags,
     )
 
