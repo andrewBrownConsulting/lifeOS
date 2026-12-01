@@ -26,6 +26,7 @@ class MockImmich:
         self.fail_stack = 0
         self.trash_days = 30
         self.trash_enabled = True
+        self.deleted = set()
         self.refuse_socket = False
         self.lock = threading.Lock()
         self.sio = None
@@ -110,7 +111,7 @@ class MockImmich:
                     mock.events.append(("download", m.group(1)))
                     return self._send(200, raw=mock.blobs[m.group(1)], ctype="application/octet-stream")
                 if m := re.fullmatch(r"/api/assets/([\w-]+)", p):
-                    if m.group(1) not in mock.assets:
+                    if m.group(1) not in mock.assets or m.group(1) in mock.deleted:
                         return self._send(404, {"message": "not found"})
                     return self._send(200, mock.assets[m.group(1)])
                 return self._send(404, {"message": "not found"})
@@ -181,6 +182,8 @@ class MockImmich:
                         mock.events.append(("PERMANENT-DELETE", list(body["ids"])))
                     for a in body["ids"]:
                         mock.assets[a]["isTrashed"] = True
+                        if body.get("force"):
+                            mock.deleted.add(a)
                     mock.emit("on_asset_trash", list(body["ids"]))
                     return self._send(204)
                 return self._send(404, {"message": "not found"})

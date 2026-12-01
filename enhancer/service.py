@@ -32,6 +32,7 @@ class Config:
     lone_settle_seconds: int = 21600
     cluster_seconds: int = 5
     min_free_mb: int = 4000
+    delete_frames: str = "permanent"
 
     @classmethod
     def from_env(cls):
@@ -48,6 +49,7 @@ class Config:
             name_hint=os.environ.get("FRAME_NAME_HINT", "frame-"),
             model_match=os.environ.get("MODEL_MATCH", "OnePlus 6"),
             lone_settle_seconds=int(os.environ.get("LONE_SETTLE_SECONDS", "21600")),
+            delete_frames=os.environ.get("DELETE_FRAMES", "permanent").strip().lower(),
             min_free_mb=int(os.environ.get("MIN_FREE_MB", "4000")),
         )
 
@@ -240,6 +242,18 @@ class Service:
         if days <= 0:
             raise RuntimeError("Immich trashDays is 0; refusing to delete originals")
 
+    def _remove_frames(self, ids, outputs):
+        if self.cfg.delete_frames == "trash":
+            self._check_trash_is_soft()
+            self.client.trash(ids)
+            return "trashed"
+        if self.cfg.delete_frames != "permanent":
+            raise RuntimeError(f"unknown DELETE_FRAMES {self.cfg.delete_frames!r}; refusing to delete")
+        if not all(self._confirmed(outputs.get(k)) for k in ("jpeg", "dng")):
+            raise RuntimeError("outputs no longer confirmed in Immich; refusing to delete frames")
+        self.client.delete_permanently(ids)
+        return "deleted"
+
     def _work_dir(self, key):
         return self.cfg.data_dir / "work" / re.sub(r"[^A-Za-z0-9_.-]", "_", key)
 
@@ -270,12 +284,11 @@ class Service:
                     self._upload(burst.key, "dng", merged, created, outputs)
             jpg_id, dng_id = outputs["jpeg"]["id"], outputs["dng"]["id"]
             stack_id = self._stack(jpg_id, dng_id)
-            self._check_trash_is_soft()
             self.state.set(burst.key, "trashing", burst.ids, outputs={"stack": stack_id}, retry_after=0)
-            self.client.trash(burst.ids)
+            how = self._remove_frames(burst.ids, outputs)
             self.state.set(burst.key, "done", burst.ids)
             shutil.rmtree(work, ignore_errors=True)
-            log.info("done %s -> jpeg %s, dng %s; %d frames trashed", burst.key, jpg_id, dng_id, len(burst.ids))
+            log.info("done %s -> jpeg %s, dng %s; %d frames %s", burst.key, jpg_id, dng_id, len(burst.ids), how)
             return "done"
         except LowMemory as e:
             log.warning("burst %s deferred: %s", burst.key, e)
@@ -296,7 +309,7 @@ class Service:
             if gone:
                 self.state.set(key, "done")
                 shutil.rmtree(self._work_dir(key), ignore_errors=True)
-                log.info("done %s (frames were already trashed)", key)
+                log.info("done %s (frames were already removed)", key)
 
     def _frame_gone(self, asset_id):
         try:

@@ -80,3 +80,6 @@ class Immich:
 
     def trash(self, asset_ids):
         self._req("DELETE", "/assets", json={"ids": asset_ids, "force": False})
+
+    def delete_permanently(self, asset_ids):
+        self._req("DELETE", "/assets", json={"ids": asset_ids, "force": True})

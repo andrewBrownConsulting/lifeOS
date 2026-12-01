@@ -1,6 +1,6 @@
 # photo-enhancer
 
-Background service for the home server. It finds PhoneOS camera bursts in Immich (stacks of `frame-NN.dng` from the OnePlus 6), aligns and merges the frames into one low-noise raw, develops it with darktable, uploads the JPEG and the merged DNG as a new stack, then moves the original frames to the Immich trash.
+Background service for the home server. It finds PhoneOS camera bursts in Immich (stacks of `frame-NN.dng` from the OnePlus 6), aligns and merges the frames into one low-noise raw, develops it with darktable, uploads the JPEG and the merged DNG as a new stack, then permanently deletes the original frames to save space (`DELETE_FRAMES=trash` moves them to the Immich trash instead).
 
 Colour is not calibrated yet: `config/color.json` holds a placeholder ColorMatrix. Swap it after calibrating the IMX371; the merged DNGs keep the linear raw data so old bursts can be redeveloped.
 
@@ -17,7 +17,7 @@ A catch-up scan runs on every (re)connect, so uploads during downtime are found.
 
 Without `IMMICH_API_KEY` the service logs `waiting for IMMICH_API_KEY` and idles. `DRY_RUN=true` processes bursts into `data/dry-run/` without writing to Immich; they are processed for real once it is off.
 
-Safety: only stacks of `frame-NN.dng` with EXIF make/model containing `OnePlus 6` count as bursts (a lone unstacked `frame-01.dng` after 6 h). Originals go to the Immich trash only after both uploads and the stack are confirmed, and only while Immich's trash feature is on. A burst starts only when the host has `MIN_FREE_MB` (4000) available; the container has `oom_score_adj` 1000 so the kernel kills it before Immich. One run at a time (`data/enhancer.lock`); an interrupted burst resumes where it stopped without re-uploading.
+Safety: only stacks of `frame-NN.dng` with EXIF make/model containing `OnePlus 6` count as bursts (a lone unstacked `frame-01.dng` after 6 h). Originals are deleted only after both uploads and the stack are confirmed, and both outputs are checked again right before the delete. In `trash` mode they go to the Immich trash, only while its trash feature is on. A burst starts only when the host has `MIN_FREE_MB` (4000) available; the container has `oom_score_adj` 1000 so the kernel kills it before Immich. One run at a time (`data/enhancer.lock`); an interrupted burst resumes where it stopped without re-uploading.
 
 API key permissions: `all`. Immich 3.4 authorises `/api/socket.io` against the `all` permission; with a narrower key (`asset.read`, `asset.download`, `asset.upload`, `asset.delete`, `stack.read`, `stack.create`) the REST calls work but the service falls back to hourly scans.
 

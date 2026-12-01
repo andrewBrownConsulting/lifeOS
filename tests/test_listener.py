@@ -72,7 +72,7 @@ def test_frame_uploads_and_stack_event_process_one_burst(mock, frames, listen):
     t0 = time.time()
     assert until(lambda: trashes(mock), 180)
     assert time.time() - t0 >= QUIET
-    assert trashes(mock) == [("trash", ids, False)]
+    assert trashes(mock) == [("trash", ids, True)]
     time.sleep(QUIET * 3)
     assert lst.scans[:2] == ["catch-up", "burst"] and len(lst.scans) <= 3
     assert len(jpegs(mock)) == 1 and mock.names().count("download") == 8
@@ -86,7 +86,7 @@ def test_stack_event_waits_for_quiet_period(mock, frames, listen):
     mock.make_stack(ids)
     time.sleep(2)
     assert lst.scans == ["catch-up"] and "download" not in mock.names()
-    assert until(lambda: trashes(mock) == [("trash", ids, False)] and len(lst.scans) == 2, 180)
+    assert until(lambda: trashes(mock) == [("trash", ids, True)] and len(lst.scans) == 2, 180)
     assert lst.scans == ["catch-up", "burst"]
 
 
@@ -96,7 +96,7 @@ def test_reconnect_runs_catch_up_scan(mock, frames, listen):
     mock.kick()
     ids = [mock.add_asset(p, CAPTURED) for p in frames[:2]]
     mock.make_stack(ids, emit=False)
-    assert until(lambda: trashes(mock) == [("trash", ids, False)] and len(lst.scans) == 2, 180)
+    assert until(lambda: trashes(mock) == [("trash", ids, True)] and len(lst.scans) == 2, 180)
     assert lst.connects == 2 and lst.scans == ["catch-up", "catch-up"]
 
 
@@ -134,7 +134,7 @@ def test_stack_event_without_upload_events_processes_burst(mock, frames, listen)
     assert until(lambda: lst.scans == ["catch-up"], 15)
     ids = [mock.add_asset(p, CAPTURED) for p in frames[:2]]
     mock.make_stack(ids)
-    assert until(lambda: trashes(mock) == [("trash", ids, False)], 180)
+    assert until(lambda: trashes(mock) == [("trash", ids, True)], 180)
     assert lst.scans[:2] == ["catch-up", "burst"]
 
 
@@ -160,7 +160,7 @@ def test_stack_event_during_scan_is_not_lost(mock, frames, listen):
         mock.upload_event(aid)
     assert gate.wait(30)
     mock.make_stack(ids)
-    assert until(lambda: trashes(mock) == [("trash", ids, False)], QUIET * 10 + 120), \
+    assert until(lambda: trashes(mock) == [("trash", ids, True)], QUIET * 10 + 120), \
         f"burst stuck: scans={lst.scans} waiting={lst.svc.waiting} next_wake={lst.svc.next_wake}"
 
 
@@ -168,7 +168,7 @@ def test_lone_frame_is_processed_by_one_shot_timer(mock, frames, listen):
     lst = listen(lone_settle_seconds=4)
     assert until(lambda: lst.scans == ["catch-up"], 15)
     (aid,) = [upload(mock, frames[0])]
-    assert until(lambda: trashes(mock) == [("trash", [aid], False)] and len(lst.scans) >= 3, 180)
+    assert until(lambda: trashes(mock) == [("trash", [aid], True)] and len(lst.scans) >= 3, 180)
     assert lst.scans[:3] == ["catch-up", "burst", "timer"]
 
 
@@ -182,7 +182,7 @@ def test_failed_burst_is_retried_by_timer(mock, frames, listen, tmp_path):
     lst.svc.state.db.execute("update bursts set next_try=strftime('%s','now')+2")
     lst.svc.state.db.commit()
     lst.request_scan("burst")
-    assert until(lambda: trashes(mock) == [("trash", ids, False)] and lst.scans[-1] == "timer", 180)
+    assert until(lambda: trashes(mock) == [("trash", ids, True)] and lst.scans[-1] == "timer", 180)
     assert "timer" in lst.scans and len(jpegs(mock)) == 1
 
 
@@ -195,4 +195,4 @@ def test_refused_socket_falls_back_to_periodic_scans(mock, frames, listen, caplo
     assert any("refused the websocket" in r.message for r in caplog.records)
     ids = [mock.add_asset(p, CAPTURED) for p in frames[:2]]
     mock.make_stack(ids)
-    assert until(lambda: trashes(mock) == [("trash", ids, False)], 180)
+    assert until(lambda: trashes(mock) == [("trash", ids, True)], 180)
