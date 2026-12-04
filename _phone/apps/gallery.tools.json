@@ -1,0 +1,11 @@
+{
+  "app": "Gallery",
+  "tools": [
+    {"name": "show_latest_photo", "open": true, "description": "Show the latest photo or video taken.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "count_photos", "description": "Say how many photos and videos there are.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "show_photo_from", "open": true, "description": "Show the photos taken on a day.",
+     "parameters": {"type": "object", "properties": {"day": {"type": "string", "description": "The day as said, such as yesterday, Saturday, 3 days ago, 14 March or 2025-03-14"}}, "required": ["day"]}}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+ "app": "Maps",
+ "tools": [
+  {"name": "find_place", "open": true, "description": "Search the map for a place or a kind of place near here, as in \"find a pharmacy\", \"where's the nearest Boots\", \"look up the British Museum\". Says the nearest few and shows the first.",
+   "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "What to look for, without words like near me or nearest; kinds of place in OpenStreetMap's words, such as cafe, pharmacy, supermarket, pub"}}, "required": ["query"]}},
+  {"name": "show_place", "open": true, "description": "Show one place on the map: a saved place such as Home or Car, or an address or named place.",
+   "parameters": {"type": "object", "properties": {"place": {"type": "string", "description": "The saved place's name, an address or a place name"}}, "required": ["place"]}},
+  {"name": "route_to", "open": true, "description": "Directions from here to a place, as in \"take me home\", \"how do I cycle to work\", \"drive to Brighton\". Says the time, distance and first turn and draws the route.",
+   "parameters": {"type": "object", "properties": {"place": {"type": "string", "description": "A saved place's name, an address or a place name"}, "mode": {"type": "string", "enum": ["walk", "cycle", "drive"], "description": "How to travel; walk if not said"}}, "required": ["place"]}},
+  {"name": "where_am_i", "open": true, "description": "Say where the phone is now: the street and area, from GPS.",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "save_place", "open": true, "description": "Save a place under a name, as in \"save this as Home\", \"remember where I parked\" (name Car, place here).",
+   "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "The name to save it under"}, "place": {"type": "string", "description": "here for the current position; an address or place name; leave out for the place shown on the map"}}, "required": ["name"]}},
+  {"name": "forget_place", "open": true, "description": "Remove a saved place.",
+   "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "The saved place's name"}}, "required": ["name"]}},
+  {"name": "read_directions", "description": "Read out the turns of the current route, from the next one on.",
+   "parameters": {"type": "object", "properties": {"count": {"type": "integer", "description": "How many turns to read, 5 if not said"}}, "required": []}},
+  {"name": "clear_route", "description": "Stop showing directions, as in \"cancel the route\".",
+   "parameters": {"type": "object", "properties": {}, "required": []}}
+ ]
+}

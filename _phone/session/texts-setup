@@ -1,0 +1,120 @@
+#!/bin/sh
+set -e
+J=/home/user/.config/phoneos/matrix.json
+B=/etc/mautrix-whatsapp
+grep -q respawn_max /etc/conf.d/conduit || printf 'respawn_max=0\nrespawn_delay=10\n' >>/etc/conf.d/conduit
+[ -s $J ] && exit 0
+rand() { tr -dc A-Za-z0-9 </dev/urandom | head -c 64; }
+grep -q phone.local /etc/conduit/conduit.toml || cat >/etc/conduit/conduit.toml <<EOF
+[global]
+server_name = "phone.local"
+database_path = "/var/lib/conduit/"
+database_backend = "rocksdb"
+address = "127.0.0.1"
+port = 6167
+max_request_size = 20_000_000
+allow_registration = true
+registration_token = "$(rand)"
+allow_federation = false
+allow_check_for_updates = false
+enable_lightning_bolt = false
+trusted_servers = []
+EOF
+[ -s $B/doublepuppet.yaml ] || cat >$B/doublepuppet.yaml <<EOF
+id: doublepuppet
+url:
+as_token: $(rand)
+hs_token: $(rand)
+sender_localpart: $(rand | head -c 16)
+rate_limited: false
+namespaces:
+    users:
+        - regex: "@.*:phone\\\\.local"
+          exclusive: false
+EOF
+chmod 600 $B/doublepuppet.yaml
+DP=$(sed -n 's/^as_token: //p' $B/doublepuppet.yaml)
+[ -s $B/registration.yaml ] || {
+	cat >$B/config.yaml <<EOF
+network:
+    displayname_template: '{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}}'
+    enable_status_broadcast: false
+    history_sync:
+        max_initial_conversations: 50
+bridge:
+    personal_filtering_spaces: false
+    permissions:
+        "@user:phone.local": admin
+database:
+    type: sqlite3-fk-wal
+    uri: file:/var/lib/mautrix-whatsapp/whatsapp.db?_txlock=immediate
+homeserver:
+    address: http://127.0.0.1:6167
+    domain: phone.local
+appservice:
+    address: http://127.0.0.1:29318
+    bot:
+        avatar: ""
+matrix:
+    message_status_events: true
+    federate_rooms: false
+backfill:
+    enabled: true
+double_puppet:
+    servers: {}
+    secrets:
+        phone.local: as_token:$DP
+logging:
+    min_level: info
+    writers:
+        - type: file
+          format: json
+          filename: /var/log/mautrix-whatsapp/bridge.log
+EOF
+	mautrix-whatsapp -g -c $B/config.yaml -r $B/registration.yaml >/dev/null
+}
+install -d -o mautrix-whatsapp -g mautrix-whatsapp /var/lib/mautrix-whatsapp
+printf 'config="%s/config.yaml"\ncommand_args="-n"\nrc_need="conduit"\n' $B >/etc/conf.d/mautrix-whatsapp
+rc-update -q add conduit default
+rc-update -q add mautrix-whatsapp default
+rc-service -q conduit start
+install -d -o user -g user -m 700 /home/user/.config/phoneos
+DP=$DP TOKEN=$(sed -n 's/^registration_token = "\(.*\)"/\1/p' /etc/conduit/conduit.toml) python3 -I - $J <<'EOF'
+import json, os, sys, time, urllib.error, urllib.request
+
+def mx(path, body=None, token=None, method=None):
+    request = urllib.request.Request("http://127.0.0.1:6167/_matrix/" + path, None if body is None else json.dumps(body).encode(),
+                                     {"Authorization": f"Bearer {token}"} if token else {}, method=method)
+    try:
+        return json.load(urllib.request.urlopen(request, timeout=10))
+    except urllib.error.HTTPError as error:
+        return json.load(error)
+    except OSError:
+        return {}
+
+def login():
+    return mx("client/v3/login", {"type": "m.login.application_service", "identifier": {"type": "m.id.user", "user": "user"}}, os.environ["DP"])
+
+for _ in range(100):
+    if mx("client/versions"):
+        break
+    time.sleep(0.2)
+me = login()
+if "access_token" not in me:
+    body = {"username": "user", "password": os.environ["TOKEN"]}
+    session = mx("client/v3/register", body).get("session")
+    token = (mx("client/v3/register", body | {"auth": {"type": "m.login.registration_token", "token": os.environ["TOKEN"], "session": session}}) if session else
+             mx("client/v3/login", {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "user"}, "password": os.environ["TOKEN"]}))["access_token"]
+    room = mx("client/v3/directory/room/%23admins:phone.local", token=token)["room_id"]
+    for name in ("registration", "doublepuppet"):
+        text = open(f"/etc/mautrix-whatsapp/{name}.yaml").read()
+        mx(f"client/v3/rooms/{room}/send/m.room.message/{name}", {"msgtype": "m.text", "body": f"@conduit:phone.local: register-appservice\n```\n{text}```"}, token, "PUT")
+    for _ in range(300):
+        if "access_token" in (me := login()):
+            break
+        time.sleep(0.2)
+os.umask(0o077)
+json.dump({"homeserver": "http://127.0.0.1:6167", "user_id": me["user_id"], "access_token": me["access_token"]}, open(sys.argv[1], "w"))
+EOF
+chown user:user $J
+rc-service -q mautrix-whatsapp start

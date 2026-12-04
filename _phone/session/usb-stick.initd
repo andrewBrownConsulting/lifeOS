@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+name="USB Stick"
+supervisor=supervise-daemon
+command=/usr/local/sbin/usb-stick
+command_args=watch
+respawn_delay=2
+
+depend() {
+	need localmount
+	after networkmanager
+}

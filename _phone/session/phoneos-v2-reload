@@ -1,0 +1,29 @@
+#!/bin/sh
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)
+[ -S "$SWAYSOCK" ] || exit 1
+apps=/usr/local/share/phoneos-v2
+layer="env LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so.0 python3"
+running=$( { pgrep -af "python3 $apps/" | sed -n 's|.*/\([a-z]*\)\.py$|\1|p'; echo texts; echo clock; echo agenda; } | grep -vxE 'statusbar|pad|buttons' | sort -u)
+focused=$(swaymsg -r -t get_tree | python3 -c '
+import json, sys
+def find(n):
+    if n.get("focused"):
+        return n.get("app_id") or ""
+    return next(filter(None, map(find, n["nodes"] + n["floating_nodes"])), "")
+app = find(json.load(sys.stdin))
+print(app.split(".")[-1].lower() if app.startswith("org.phoneos.") else "home")')
+pkill -f "python3 $apps/"
+pkill -x wvkbd-phoneos
+pkill -x squeekboard
+while pgrep -f "python3 $apps/" >/dev/null; do sleep 0.05; done
+swaymsg reload >/dev/null
+swaymsg "exec $layer $apps/statusbar.py" >/dev/null
+swaymsg "exec $layer $apps/pad.py" >/dev/null
+swaymsg "exec $layer $apps/buttons.py" >/dev/null
+for app in $running; do
+	swaymsg "workspace $app; exec python3 $apps/$app.py" >/dev/null
+	sleep 0.3
+done
+swaymsg "workspace ${focused:-home}" >/dev/null
+echo "reloaded: statusbar pad $running (focus ${focused:-home})"

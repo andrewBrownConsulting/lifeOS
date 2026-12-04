@@ -1,0 +1,154 @@
+{
+ "app": "Contacts",
+ "tools": [
+  {
+   "name": "find_contact",
+   "description": "Look up a contact's phone numbers, emails, address, birthday or note, by name, number or email: \"what's Sam's number\", \"when is Mum's birthday\", \"whose number is 07700 900123\".",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "A name, part of a name, a phone number or an email address"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "add_contact",
+   "open": true,
+   "description": "Save a new contact: \"add Sam Lee, 07700 900123\", \"save this number as the plumber\".",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "The contact's full name"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Phone number, if given"
+     },
+     "email": {
+      "type": "string",
+      "description": "Email address, if given"
+     },
+     "address": {
+      "type": "string",
+      "description": "Postal address, if given"
+     },
+     "birthday": {
+      "type": "string",
+      "description": "Birthday as said, such as 14 March 1990 or 14 March"
+     },
+     "note": {
+      "type": "string",
+      "description": "Anything else to remember about them"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "update_contact",
+   "open": true,
+   "description": "Change a saved contact: a new number, email, address, birthday, note or name, or remove one: \"Sam's new number is ...\", \"add Mum's work email ...\", \"remove the plumber's note\".",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Who to change, as they are saved now"
+     },
+     "new_name": {
+      "type": "string",
+      "description": "Their new name, only when renaming"
+     },
+     "phone": {
+      "type": "string",
+      "description": "Phone number to set"
+     },
+     "email": {
+      "type": "string",
+      "description": "Email address to set"
+     },
+     "address": {
+      "type": "string",
+      "description": "Postal address to set"
+     },
+     "birthday": {
+      "type": "string",
+      "description": "Birthday to set"
+     },
+     "note": {
+      "type": "string",
+      "description": "Note to set"
+     },
+     "add": {
+      "type": "boolean",
+      "description": "True when the phone or email is another one to keep alongside the old (\"add\", \"second\", \"work\"); false replaces their main one"
+     },
+     "remove": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "What to remove: field names (phone, email, address, birthday, note) or the exact number or email to drop"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "delete_contact",
+   "open": true,
+   "description": "Delete a contact. It can be brought back with restore_contact.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Who to delete, as they are saved"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "restore_contact",
+   "open": true,
+   "description": "Undo the last add, change or delete in Contacts, or bring back the contact deleted most recently: \"undo that\", \"bring Sam back\".",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "sync_contacts",
+   "description": "Sync contacts with the account now, or say when they last synced and whether it worked.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "import_whatsapp_contacts",
+   "description": "Import the contacts saved in WhatsApp (names and numbers) into Contacts; ones already saved are skipped: \"import my WhatsApp contacts\", \"copy my contacts from WhatsApp\".",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ ]
+}

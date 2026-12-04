@@ -1,0 +1,24 @@
+{
+  "app": "Videos",
+  "tools": [
+    {"name": "find_videos", "open": true, "description": "Search YouTube for videos and show ten on screen; nothing plays. Shorts are left out.",
+     "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "What to search for"}, "max_minutes": {"type": "integer", "description": "Longest length wanted, in minutes"}}, "required": ["query"]}},
+    {"name": "play_video", "open": true, "description": "Play a video: a YouTube link, words from its title, or a followed channel's newest. Leave it out to resume, else start Up next.",
+     "parameters": {"type": "object", "properties": {"video": {"type": "string", "description": "A link, title words, or a channel name"}}, "required": []}},
+    {"name": "control_video", "description": "Control the playing video: pause, resume, skip seconds, speed, sleep timer (or sleep at the end of this chapter), keep the sponsor part just skipped, theatre view, full screen or audio only.",
+     "parameters": {"type": "object", "properties": {
+       "action": {"type": "string", "enum": ["pause", "resume", "skip", "speed", "sleep", "sleep_chapter", "keep_segment", "theatre_on", "theatre_off", "fullscreen_on", "fullscreen_off", "audio_only", "picture"]},
+       "amount": {"type": "number", "description": "Seconds for skip (negative goes back), speed such as 1.5, minutes for sleep (0 at the end of the video, -1 cancels)"}}, "required": ["action"]}},
+    {"name": "video_chapter", "description": "Jump to a chapter of the playing video by title words or number, or next, previous, start; or list to read them out.",
+     "parameters": {"type": "object", "properties": {"chapter": {"type": "string", "description": "Chapter words, a number, next, previous, start, or list"}}, "required": ["chapter"]}},
+    {"name": "save_video", "description": "Add a video to Up next, take it out of Up next and Continue watching, or dismiss a new one. Leave out video for the one playing.",
+     "parameters": {"type": "object", "properties": {
+       "video": {"type": "string", "description": "A link or words from the title"},
+       "action": {"type": "string", "enum": ["add", "remove", "dismiss"]}}, "required": ["action"]}},
+    {"name": "up_next", "description": "Say what is in Up next and how long it takes to watch.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "new_videos", "description": "Say which videos are new this week from followed YouTube channels, or from one channel.",
+     "parameters": {"type": "object", "properties": {"channel": {"type": "string", "description": "A followed channel's name"}}, "required": []}},
+    {"name": "follow_channel", "open": true, "description": "Follow or stop following a YouTube channel by name, @handle or link.",
+     "parameters": {"type": "object", "properties": {"channel": {"type": "string", "description": "The channel's name, @handle or link"}, "follow": {"type": "boolean", "description": "false to stop following"}}, "required": ["channel", "follow"]}}
+  ]
+}

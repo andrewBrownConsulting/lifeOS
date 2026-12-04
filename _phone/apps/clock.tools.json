@@ -1,0 +1,183 @@
+{
+ "app": "Clock",
+ "tools": [
+  {
+   "name": "set_alarm",
+   "description": "Set or change an alarm, as in \"wake me at 7\" or \"alarm at 6:30 on weekdays\". For \"in 20 minutes\" use set_timer.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "time": {
+      "type": "string",
+      "description": "24-hour HH:MM: 7 am is 07:00, 7 pm is 19:00, half six is 06:30"
+     },
+     "days": {
+      "type": "string",
+      "description": "once, weekdays, weekends, every day, or day names like mon,wed; leave out if not said"
+     },
+     "label": {
+      "type": "string",
+      "description": "A name for the alarm, only if one is said, never the time"
+     },
+     "move_from": {
+      "type": "string",
+      "description": "Only when moving an alarm: its current time, HH:MM"
+     }
+    },
+    "required": [
+     "time"
+    ]
+   }
+  },
+  {
+   "name": "list_alarms",
+   "description": "Say which alarms are set and when the next one rings.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "switch_alarm",
+   "description": "Turn an alarm on or off without deleting it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "time": {
+      "type": "string",
+      "description": "Its time, HH:MM, or its label"
+     },
+     "on": {
+      "type": "boolean",
+      "description": "true to turn it on, false to turn it off"
+     }
+    },
+    "required": [
+     "time",
+     "on"
+    ]
+   }
+  },
+  {
+   "name": "delete_alarm",
+   "description": "Delete an alarm (restore_alarm brings it back).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "time": {
+      "type": "string",
+      "description": "Its time, HH:MM, or its label"
+     }
+    },
+    "required": [
+     "time"
+    ]
+   }
+  },
+  {
+   "name": "restore_alarm",
+   "description": "Bring back the alarm or timer just deleted or cancelled (\"undo that\").",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "set_timer",
+   "description": "Start a countdown timer, as in \"timer 10 minutes\" or \"pasta timer for 12 minutes\".",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "hours": {
+      "type": "integer",
+      "description": "Hours, if said"
+     },
+     "minutes": {
+      "type": "integer",
+      "description": "Minutes, if said"
+     },
+     "seconds": {
+      "type": "integer",
+      "description": "Seconds, if said"
+     },
+     "label": {
+      "type": "string",
+      "description": "What it is for, only if said"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "time_left",
+   "description": "Say how long is left on the running timers.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "pause_timer",
+   "description": "Pause a running countdown timer, as in \"pause the timer\".",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string",
+      "description": "Which timer, only if several are running"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "resume_timer",
+   "description": "Resume a paused countdown timer, as in \"resume the timer\" or \"start the timer again\".",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string",
+      "description": "Which timer, only if several are paused"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "cancel_timer",
+   "description": "Cancel a running timer before it rings.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string",
+      "description": "Which timer, only if named; leave out for the soonest"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "snooze_alarm",
+   "description": "Snooze the ringing alarm 9 minutes (a ringing timer gets one more minute).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "stop_alarm",
+   "description": "Stop the alarm or timer that is ringing.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ ]
+}

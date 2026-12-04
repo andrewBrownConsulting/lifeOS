@@ -1,0 +1,25 @@
+{
+ "app": "Texts",
+ "tools": [
+  {"name": "unread_texts", "description": "Say who has sent unread texts or WhatsApp messages, and read the newest ones.",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "send_text", "open": true, "description": "Send a message: \"text Sam saying I'm late\", \"message Mum\", \"tell Family ...\". Whatever follows saying is the text. Leave the contact out to reply to whoever wrote last.",
+   "parameters": {"type": "object", "properties": {"contact": {"type": "string", "description": "The person's or group's name, or a phone number"}, "text": {"type": "string", "description": "The message, exactly as it should be sent"}}, "required": ["text"]}},
+  {"name": "send_photo", "description": "Send my latest picture or photo (the newest in Pictures, e.g. the one I just took or a screenshot) in a WhatsApp text: \"send Sam my last photo\", \"send that picture to Mum\". Waits a few seconds so it can be cancelled.",
+   "parameters": {"type": "object", "properties": {"contact": {"type": "string", "description": "Who to send it to; leave out for the open conversation"}}, "required": []}},
+  {"name": "show_photo", "description": "Show the latest photo or picture someone sent in a WhatsApp text full size, and save it to Gallery: \"show me the photo Sam sent\", \"open that picture\".",
+   "parameters": {"type": "object", "properties": {"contact": {"type": "string", "description": "Whose conversation; leave out for the open one"}}, "required": []}},
+  {"name": "read_texts", "open": true, "description": "Read out the latest messages in a conversation, when asked to read, check or hear them. Never use it to send.",
+   "parameters": {"type": "object", "properties": {"contact": {"type": "string", "description": "The person's or group's name; leave out for the last conversation"}, "count": {"type": "integer", "description": "How many messages to read out, 5 if not said"}}, "required": []}},
+  {"name": "cancel_text", "description": "Cancel a text that is still being sent, as in \"don't send that\".",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "mark_texts_read", "description": "Mark a conversation, or all of them, as read.",
+   "parameters": {"type": "object", "properties": {"contact": {"type": "string", "description": "The person's or group's name; leave out for all"}}, "required": []}},
+  {"name": "whatsapp_status", "description": "Say whether WhatsApp is linked and connected.",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "link_whatsapp", "open": true, "description": "Link WhatsApp to this phone: gives a pairing code to type into WhatsApp on the other phone.",
+   "parameters": {"type": "object", "properties": {"phone": {"type": "string", "description": "The WhatsApp phone number with country code, such as +447700900123"}}, "required": ["phone"]}},
+  {"name": "unlink_whatsapp", "open": true, "description": "Unlink WhatsApp from this phone (asks for a hold on the Pad to confirm).",
+   "parameters": {"type": "object", "properties": {}, "required": []}}
+ ]
+}

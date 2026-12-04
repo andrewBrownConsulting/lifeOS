@@ -1,0 +1,67 @@
+{
+ "app": "Wifi",
+ "tools": [
+  {
+   "name": "wifi_status",
+   "description": "Say whether Wi-Fi is on and which network it is on.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "wifi_on",
+   "description": "Turn Wi-Fi on.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "wifi_off",
+   "description": "Turn Wi-Fi off.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "join_wifi",
+   "description": "Join a saved Wi-Fi network by name.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "The network name"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "disconnect_wifi",
+   "description": "Disconnect from the current Wi-Fi network.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "speed_test",
+   "description": "Test the Wi-Fi speed: download and upload in Mbps and latency in ms.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   },
+   "open": true
+  }
+ ]
+}

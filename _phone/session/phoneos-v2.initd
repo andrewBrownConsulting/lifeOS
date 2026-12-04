@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+
+name="PhoneOS V2"
+supervisor=supervise-daemon
+command="/usr/bin/autologin"
+command_args="user /usr/local/bin/phoneos-v2-session"
+respawn_delay=1
+
+depend() {
+	provide display-manager
+	need localmount dbus elogind seatd
+}
+
+stop_post() {
+	pkill -x sway
+	i=0
+	while pgrep -x sway >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+	return 0
+}

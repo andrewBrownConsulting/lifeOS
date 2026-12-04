@@ -1,0 +1,71 @@
+{
+ "app": "Home",
+ "tools": [
+  {
+   "name": "open_app",
+   "description": "Open one of the phone's apps.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Camera, Gallery, Notes, Wifi, Headphones, Music, Podcasts, Texts, Videos, Clock, Agenda (the calendar), Maps, Contacts, USB Stick, Authenticator, Files, Mail (email), Alfred or Settings"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "set_volume",
+   "description": "Set the phone's volume.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "percent": {
+      "type": "integer",
+      "description": "0 to 100"
+     }
+    },
+    "required": [
+     "percent"
+    ]
+   }
+  },
+  {
+   "name": "change_volume",
+   "description": "Make the phone louder or quieter by a step.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "louder": {
+      "type": "boolean",
+      "description": "true for louder, false for quieter"
+     }
+    },
+    "required": [
+     "louder"
+    ]
+   }
+  },
+  {
+   "name": "battery_level",
+   "description": "Say how much battery is left.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "what_time",
+   "description": "Say the time and date.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ ]
+}

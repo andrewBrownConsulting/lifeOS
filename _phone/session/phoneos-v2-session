@@ -1,0 +1,8 @@
+#!/bin/sh
+. /etc/profile
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+mkdir -p "$HOME/.local/state"
+for service in dbus pipewire wireplumber pipewire-pulse; do rc-service --user -q "$service" start; done
+i=0
+while [ ! -S "$XDG_RUNTIME_DIR/bus" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+exec sway -c /usr/local/share/phoneos-v2/sway.config >"$HOME/.local/state/phoneos-v2.log" 2>&1

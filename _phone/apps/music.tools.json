@@ -1,0 +1,12 @@
+{
+  "app": "Music",
+  "tools": [
+    {"name": "play_music", "open": true, "description": "Play music from Home Music: an artist, an album, a song or a playlist.",
+     "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "Just the artist, album, song or playlist name, such as Bob Dylan"}}, "required": ["query"]}},
+    {"name": "pause_music", "description": "Pause the music.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "resume_music", "description": "Carry on playing the paused music.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "next_song", "description": "Skip to the next song.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "previous_song", "description": "Go back to the previous song.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "now_playing", "description": "Say which song is playing.", "parameters": {"type": "object", "properties": {}}}
+  ]
+}

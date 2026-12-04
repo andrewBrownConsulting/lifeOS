@@ -1,0 +1,40 @@
+{
+ "app": "Agenda",
+ "tools": [
+  {"name": "agenda", "description": "Say what is in the calendar on a day or over several days: \"what's on today\", \"am I free tomorrow afternoon\", \"what am I doing this weekend\", \"what's on next week\".",
+   "parameters": {"type": "object", "properties": {
+     "day": {"type": "string", "description": "First day: today, tomorrow, a weekday, or a date such as 2026-12-08; leave out for today"},
+     "days": {"type": "integer", "description": "How many days from that day, such as 2 for a weekend or 7 for a week; leave out for one day"}}, "required": []}},
+  {"name": "next_event", "description": "Say the next thing in the calendar, and how long until it starts: \"what's next\", \"when's my next meeting\".",
+   "parameters": {"type": "object", "properties": {
+     "event": {"type": "string", "description": "Words from its title, only to find the next of a kind, such as dentist"}}, "required": []}},
+  {"name": "add_event", "open": true, "description": "Put an event in the calendar: \"dentist on Tuesday at 3\", \"lunch with Sam tomorrow at 1 for an hour and a half\", \"Mum's visit on 20 December all day\".",
+   "parameters": {"type": "object", "properties": {
+     "title": {"type": "string", "description": "What it is, such as Dentist or Lunch with Sam"},
+     "day": {"type": "string", "description": "today, tomorrow, a weekday, or a date such as 2026-12-08"},
+     "time": {"type": "string", "description": "Start time such as 15:00; leave out for an all-day event"},
+     "minutes": {"type": "integer", "description": "How long, in minutes; leave out for an hour"},
+     "place": {"type": "string", "description": "Where, if said"},
+     "reminder": {"type": "integer", "description": "Minutes before to remind, 0 for at the start, -1 for no reminder; leave out for the usual 15"},
+     "calendar": {"type": "string", "description": "Which calendar, only if named, such as Work"}}, "required": ["title", "day"]}},
+  {"name": "move_event", "open": true, "description": "Change an event already in the calendar: move it to another day or time, make it longer or shorter, rename it, change the place or the reminder, or put it in another calendar.",
+   "parameters": {"type": "object", "properties": {
+     "event": {"type": "string", "description": "Words from its title, as it is now"},
+     "on": {"type": "string", "description": "The day it is on now, only if needed to tell two apart"},
+     "day": {"type": "string", "description": "New day"},
+     "time": {"type": "string", "description": "New start time such as 16:00"},
+     "minutes": {"type": "integer", "description": "New length in minutes"},
+     "title": {"type": "string", "description": "New title"},
+     "place": {"type": "string", "description": "New place"},
+     "reminder": {"type": "integer", "description": "New reminder in minutes before, 0 at the start, -1 none"},
+     "calendar": {"type": "string", "description": "Move it to this calendar, only if named, such as Work"}}, "required": ["event"]}},
+  {"name": "delete_event", "open": true, "description": "Delete an event from the calendar (only that day's one if it repeats). It can be brought back with undo_calendar.",
+   "parameters": {"type": "object", "properties": {
+     "event": {"type": "string", "description": "Words from its title"},
+     "on": {"type": "string", "description": "The day it is on, only if needed to tell two apart or to pick one of a repeating event"}}, "required": ["event"]}},
+  {"name": "undo_calendar", "description": "Undo the last calendar change (an add, move or delete): \"undo that\", \"put the dentist back\".",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "sync_calendar", "description": "Sync the calendar with the account now, or say when it last synced and whether it worked.",
+   "parameters": {"type": "object", "properties": {}, "required": []}}
+ ]
+}

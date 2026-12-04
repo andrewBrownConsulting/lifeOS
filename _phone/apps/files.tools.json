@@ -1,0 +1,140 @@
+{
+ "app": "Files",
+ "tools": [
+  {
+   "name": "find_files",
+   "open": true,
+   "description": "Find files on the phone by words in the name, kind or how recent, and show them. Says the newest few.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Words from the file name, such as tickets or invoice"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "any",
+       "photo",
+       "video",
+       "audio",
+       "document",
+       "note",
+       "folder"
+      ],
+      "description": "What sort of file, only if one is named"
+     },
+     "days": {
+      "type": "integer",
+      "description": "Only files changed in the last this many days"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "open_file",
+   "description": "Open a file in its app: photos and videos in Gallery, audio in Music, notes and text in Notes.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "Words from the file name; leave out for the one highlighted in Files"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "delete_file",
+   "description": "Move a file or folder to the trash (it can be put back).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "Words from the name; leave out for the one highlighted in Files"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "restore_file",
+   "description": "Put a file back from the trash: the last one deleted, or one named.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "Words from the name; leave out for the last deleted"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "rename_file",
+   "description": "Rename a file or folder. The extension is kept if the new name has none.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "Words from the current name, such as packing; \"this\" for the one highlighted in Files"
+     },
+     "new_name": {
+      "type": "string",
+      "description": "The new name"
+     }
+    },
+    "required": [
+     "file",
+     "new_name"
+    ]
+   }
+  },
+  {
+   "name": "make_folder",
+   "open": true,
+   "description": "Make a new folder in Downloads, Documents, Pictures, Videos, Music, Notes or a folder inside them.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "The new folder's name"
+     },
+     "inside": {
+      "type": "string",
+      "description": "The folder to put it in, only if one is named; default Documents"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "free_space",
+   "description": "Say how much storage is free and what uses the most, including the trash.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "empty_trash",
+   "open": true,
+   "description": "Empty the trash for good (asks for a hold on the Pad to confirm).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ ]
+}

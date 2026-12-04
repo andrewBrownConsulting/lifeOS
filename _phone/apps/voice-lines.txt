@@ -1,0 +1,150 @@
+Play some Bob Dylan music.
+Play my gym playlist.
+Put on the K POP Gym Mix.
+Play Chill Nights.
+Play the Bond Themes playlist.
+Play some British Rock.
+Put on Surf Rock.
+Play Kanye's Best.
+Play Hype Cowboys.
+Play some Funny Music.
+Play Nonsense Music.
+Play something by BLACKPINK.
+Play Mr. Tambourine Man.
+Play Like a Rolling Stone by Bob Dylan.
+Pause the music.
+Carry on playing.
+Resume the music.
+Skip this song.
+Next song please.
+Go back to the last song.
+What's playing?
+What song is this?
+Who sings this?
+Turn the volume up.
+Turn it down a bit.
+Set the volume to fifty percent.
+Make it louder.
+Make it quieter.
+Mute the volume.
+How much battery have I got left?
+What's my battery level?
+What time is it?
+What's the date today?
+Open the camera.
+Take a photo.
+Take a selfie.
+Open the gallery.
+Show me my photos.
+Open my notes.
+Write a note: buy milk and bread.
+Make a note to call the dentist on Monday.
+Note that the car needs new tyres.
+Read my last note.
+Read my shopping list.
+Open Wi-Fi.
+Turn Wi-Fi off.
+Turn Wi-Fi back on.
+Am I connected to Wi-Fi?
+Join Andy Fraz Wifi.
+Disconnect from the Wi-Fi.
+Connect my headphones.
+Connect my AirPods.
+Disconnect my headphones.
+Are my headphones connected?
+How much battery do my AirPods have?
+Open the music app.
+Open Alfred.
+Go home.
+Alfred, what's the weather usually like in Lisbon in May?
+How far is it from London to Edinburgh?
+What's a good recipe for dinner tonight?
+How do I boil an egg?
+How many ounces are in a pound?
+What's fifteen percent of eighty?
+Convert thirty degrees Celsius to Fahrenheit.
+Remind me what a mortgage is.
+Explain how a heat pump works.
+What should I pack for a weekend away?
+Give me a quick workout I can do at home.
+Tell me a joke.
+What's the capital of Portugal?
+Who wrote Pride and Prejudice?
+When did the Second World War end?
+How do you spell necessary?
+What does serendipity mean?
+Translate good morning into Spanish.
+Help me write a birthday message for my mum.
+Summarise the plot of Hamlet in two sentences.
+What's the difference between a virus and bacteria?
+How long should I rest between sets at the gym?
+How much protein should I eat in a day?
+Is it going to be cold tonight?
+Suggest a film for tonight.
+What's a good name for a cat?
+Count to ten in French.
+What's the square root of one hundred and forty four?
+How many days until Christmas?
+Set a timer for ten minutes.
+Wake me up at seven tomorrow.
+I'm going for a run.
+I'll be home around six.
+Can you hear me clearly?
+Sorry, I meant the other one.
+No, not that one.
+Yes, that's right.
+Thank you, Alfred.
+Never mind.
+Stop.
+Cancel that.
+Hang on a second.
+Let's try that again.
+Okay, sounds good.
+That's not what I said.
+I said Bob Dylan, not both Dylan.
+My name is Andy.
+I live in a house with a garden.
+The kettle is on.
+I need to pick up the kids at half past three.
+Let's meet at the coffee shop on the high street.
+The meeting has moved to Thursday afternoon.
+I'm working from home today.
+Can you send that to my email?
+I've got a phone call at eleven.
+The train leaves at quarter past nine.
+It's been raining all morning.
+The sun has finally come out.
+I'm making a phone from scratch.
+PhoneOS runs on a OnePlus six.
+The home server runs Navidrome and Immich.
+Home Assistant controls the lights and the blinds.
+Open the blinds in the living room.
+Turn off the kitchen lights.
+Turn the heating up to twenty one degrees.
+Is the front door locked?
+Play the radio.
+Find songs by Kanye West.
+Play the album Blonde on Blonde.
+Shuffle all my music.
+Play something relaxing.
+Play something upbeat for the gym.
+Play some music for cooking.
+What's the next song?
+Play that again.
+Turn the music off.
+Show me the lyrics.
+Search for Mr. Brightside.
+Play Bohemian Rhapsody by Queen.
+Put on some Oasis.
+Play Wonderwall.
+Play some Arctic Monkeys.
+Play The Beatles.
+Play some jazz.
+Play some classical music.
+Hey Alfred, what can you do?
+How are you today?
+Good morning.
+Good night.
+See you later.
+Quickly, take a picture of this.
+Right, let's go.

@@ -1,0 +1,27 @@
+{
+ "app": "Mail",
+ "tools": [
+  {"name": "unread_mail", "description": "Say who has sent unread email and what about. Checks for new mail first.",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "read_mail", "open": true, "description": "Read out an email: the newest unread one, or the latest from a person or about something.",
+   "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "Who sent it; leave out for the newest unread"}, "about": {"type": "string", "description": "Words from the subject or text, only if said"}}, "required": []}},
+  {"name": "search_mail", "open": true, "description": "Find emails by words, sender or subject and list the newest matches.",
+   "parameters": {"type": "object", "properties": {"words": {"type": "string", "description": "What to look for, such as a name, a subject or words in the email"}}, "required": ["words"]}},
+  {"name": "send_mail", "open": true, "description": "Send a new email: \"email Sam saying the report is attached\". Whatever follows saying is the text.",
+   "parameters": {"type": "object", "properties": {"to": {"type": "string", "description": "The person's name or email address"}, "subject": {"type": "string", "description": "The subject, only if said"}, "text": {"type": "string", "description": "The email, exactly as it should be sent"}}, "required": ["to", "text"]}},
+  {"name": "reply_mail", "open": true, "description": "Reply to an email: the one open in Mail, or the latest from a person.",
+   "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "The reply, exactly as it should be sent"}, "from": {"type": "string", "description": "Whose email to reply to; leave out for the one just read"}, "all": {"type": "boolean", "description": "true to reply to everyone on it"}}, "required": ["text"]}},
+  {"name": "archive_mail", "description": "Archive an email: the one just read, or the latest from a person.",
+   "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "Whose email; leave out for the one just read"}}, "required": []}},
+  {"name": "delete_mail", "description": "Delete an email (it goes to the bin): the one just read, or the latest from a person.",
+   "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "Whose email; leave out for the one just read"}}, "required": []}},
+  {"name": "undo_mail", "description": "Undo the last archive, delete, discarded email or account removal, or stop an email that is still being sent, as in \"don't send that\".",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "remove_mail_account", "description": "Remove the email account from the phone (the mail already on it stays). Only when asked to remove or sign out of email.",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "mail_status", "description": "Say whether email is set up and working, and when it last checked for mail.",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "set_up_mail", "open": true, "description": "Add an email account to the phone: opens the sign-in for Gmail, Fastmail, iCloud or another server.",
+   "parameters": {"type": "object", "properties": {"provider": {"type": "string", "description": "Gmail, Fastmail, iCloud or Other"}, "email": {"type": "string", "description": "The email address, if said"}}, "required": []}}
+ ]
+}

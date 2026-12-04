@@ -1,0 +1,57 @@
+{
+ "app": "UsbStick",
+ "tools": [
+  {
+   "name": "usb_stick_on",
+   "description": "Make the phone a USB drive for a computer on the cable, until stopped.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "usb_stick_off",
+   "description": "Stop the USB stick; its files go back on the phone.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "anyway": {
+      "type": "boolean",
+      "description": "Only true if the user says stop it anyway"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "usb_stick_status",
+   "description": "Is the phone a USB stick, is a computer using it, how big and full.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "usb_stick_size",
+   "description": "Change the USB stick's size in GB; erases it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "size_gb": {
+      "type": "integer",
+      "description": "New size in GB"
+     },
+     "erase": {
+      "type": "boolean",
+      "description": "Only true if the user says to erase it"
+     }
+    },
+    "required": [
+     "size_gb"
+    ]
+   }
+  }
+ ]
+}

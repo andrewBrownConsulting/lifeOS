@@ -1,0 +1,986 @@
+diff -ruN orig/config.phoneos.h new/config.phoneos.h
+--- orig/config.phoneos.h	1970-01-01 01:00:00
++++ new/config.phoneos.h	2026-12-04 13:58:11
+@@ -0,0 +1,26 @@
++#ifndef config_h_INCLUDED
++#define config_h_INCLUDED
++
++#define DEFAULT_FONT "Droid Sans 23"
++#define DEFAULT_ROUNDING 7
++
++#define SCHEME(f, h, t, tp, fn) { \
++  .bg = {.color = 0xff2b2b2d}, .fg = {.color = f}, .high = {.color = h}, \
++  .swipe = {.color = 0}, .trail = {.color = 0xe60a84ff}, .text = {.color = t}, .text_press = {.color = tp}, \
++  .text_swipe = {.color = t}, .shadow = {.color = 0x80000000}, .blank = {.color = 0xff3a3a3c}, \
++  .font = fn, .rounding = DEFAULT_ROUNDING }
++
++struct clr_scheme schemes[] = {
++  SCHEME(0xff6b6b6d, 0xff464648, 0xffffffff, 0xffffffff, DEFAULT_FONT),
++  SCHEME(0xff464648, 0xff6b6b6d, 0xffffffff, 0xffffffff, "Droid Sans 16"),
++  SCHEME(0xff464648, 0xffffffff, 0xffffffff, 0xff000000, "Droid Sans 22"),
++  SCHEME(0xff464648, 0xff6b6b6d, 0xffffffff, 0xffffffff, "Droid Sans 22"),
++  SCHEME(0xff6b6b6d, 0xff464648, 0xffffffff, 0xffffffff, "Droid Sans 16"),
++  SCHEME(0xff2b2b2d, 0xff464648, 0xffffffff, 0xffffffff, "Droid Sans 26"),
++  SCHEME(0xff2b2b2d, 0xff464648, 0xff98989f, 0xffffffff, "Droid Sans 15"),
++};
++
++static enum layout_id layers[] = {Abc, NumLayouts};
++static enum layout_id landscape_layers[] = {Abc, NumLayouts};
++
++#endif
+diff -ruN orig/drw.c new/drw.c
+--- orig/drw.c	2026-12-04 13:55:49
++++ new/drw.c	2026-12-04 13:58:11
+@@ -188,6 +188,7 @@
+     }
+ 
+     if (rounding > 0) {
++        cairo_set_antialias(d->cairo, CAIRO_ANTIALIAS_DEFAULT);
+         double radius = rounding / 1.0;
+         double degrees = M_PI / 180.0;
+ 
+@@ -202,9 +203,6 @@
+           d->cairo, color.bgra[2] / (double)255, color.bgra[1] / (double)255, 
+           color.bgra[0] / (double)255, color.bgra[3] / (double)255);
+         cairo_fill (d->cairo);
+-        cairo_set_source_rgba(d->cairo, 0, 0, 0, 0.9);
+-        cairo_set_line_width(d->cairo, 1.0);
+-        cairo_stroke(d->cairo);
+ 
+         cairo_restore(d->cairo);
+     }
+@@ -217,6 +215,53 @@
+ 
+         cairo_restore(d->cairo);
+     }
++}
++
++void
++drw_trail(struct drwsurf *ds, Color c, int (*p)[2], int n, int dy, double w)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    cairo_save(d->cairo);
++    cairo_set_antialias(d->cairo, CAIRO_ANTIALIAS_DEFAULT);
++    cairo_set_operator(d->cairo, CAIRO_OPERATOR_SOURCE);
++    cairo_set_line_cap(d->cairo, CAIRO_LINE_CAP_ROUND);
++    for (int i = 1; i < n; i++) {
++        double f = (double)i / (n - 1);
++        cairo_set_source_rgba(d->cairo, c.bgra[2] / 255.0, c.bgra[1] / 255.0, c.bgra[0] / 255.0, c.bgra[3] / 255.0 * f);
++        cairo_set_line_width(d->cairo, w * (0.4 + 0.6 * f));
++        cairo_move_to(d->cairo, p[i - 1][0], p[i - 1][1] + dy);
++        cairo_line_to(d->cairo, p[i][0], p[i][1] + dy);
++        cairo_stroke(d->cairo);
++    }
++    cairo_restore(d->cairo);
++}
++
++void
++drw_balloon(struct drwsurf *ds, Color color, Color shadow, double vx, double vy,
++            double vw, double vh, double bx, double r, double rounding)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    double bw = 1.5 * vw, by = vy - 1.35 * vh, ny = vy + 0.15 * vh, deg = M_PI / 180;
++    drwsurf_damage(ds, bx < vx ? bx : vx, by, bw + 2, vy + vh + 3 - by);
++    cairo_save(d->cairo);
++    cairo_set_antialias(d->cairo, CAIRO_ANTIALIAS_DEFAULT);
++    for (int i = 0; i < 2; i++) {
++        Color c = i ? color : shadow;
++        cairo_new_path(d->cairo);
++        cairo_arc(d->cairo, bx + r, by + r + !i, r, 180 * deg, 270 * deg);
++        cairo_arc(d->cairo, bx + bw - r, by + r + !i, r, 270 * deg, 360 * deg);
++        cairo_curve_to(d->cairo, bx + bw, vy + !i, vx + vw, vy + !i, vx + vw, ny + !i);
++        cairo_arc(d->cairo, vx + vw - rounding, vy + vh - rounding + !i, rounding, 0, 90 * deg);
++        cairo_arc(d->cairo, vx + rounding, vy + vh - rounding + !i, rounding, 90 * deg, 180 * deg);
++        cairo_line_to(d->cairo, vx, ny + !i);
++        cairo_curve_to(d->cairo, vx, vy + !i, bx, vy + !i, bx, vy - r + !i);
++        cairo_close_path(d->cairo);
++        cairo_set_source_rgba(d->cairo, c.bgra[2] / 255.0, c.bgra[1] / 255.0, c.bgra[0] / 255.0, c.bgra[3] / 255.0);
++        cairo_fill(d->cairo);
++    }
++    cairo_restore(d->cairo);
+ }
+ 
+ void
+diff -ruN orig/drw.h new/drw.h
+--- orig/drw.h	2026-12-04 13:55:49
++++ new/drw.h	2026-12-04 13:58:11
+@@ -50,6 +50,11 @@
+ void drw_over_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+                         uint32_t w, uint32_t h, int rounding);
+ 
++void drw_trail(struct drwsurf *ds, Color c, int (*p)[2], int n, int dy, double w);
++
++void drw_balloon(struct drwsurf *ds, Color color, Color shadow, double vx, double vy,
++                 double vw, double vh, double bx, double r, double rounding);
++
+ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+                    uint32_t w, uint32_t h, uint32_t b, const char *label,
+                    PangoFontDescription *font_description);
+diff -ruN orig/keyboard.c new/keyboard.c
+--- orig/keyboard.c	2026-12-04 13:55:49
++++ new/keyboard.c	2026-12-04 13:58:17
+@@ -33,6 +33,11 @@
+     }
+     kb->layer_index = layer_index;
+     kb->layout = l;
++    if (!l->abc && (kb->mods & Shift)) {
++        kb->mods &= ~Shift;
++        zwp_virtual_keyboard_v1_key_mods(kb->vkbd, monotime() + kb->last_press_offset, Shift, WL_KEYBOARD_KEY_STATE_RELEASED);
++        zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++    }
+     if (kb->debug)
+         fprintf(stderr, "Switching to layout %s, layer_index %ld\n",
+                 kb->layout->name, layer_index);
+@@ -252,18 +257,22 @@
+ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
+ {
+     struct layout *l = kb->layout;
+-    struct key *k = l->keys;
++    struct key *k = l->keys, *near = NULL;
++    uint32_t best = UINT32_MAX;
+     if (kb->debug)
+         fprintf(stderr, "get key: +%d+%d\n", x, y);
+     while (k->type != Last) {
+-        if ((k->type != EndRow) && (k->type != Pad) && (k->type != Pad) &&
+-            (x >= k->x) && (y >= k->y) && (x < k->x + k->w) &&
++        if ((k->type != EndRow) && (k->type != Pad) && (y >= k->y) &&
+             (y < k->y + k->h)) {
+-            return k;
++            uint32_t d = x < k->x ? k->x - x : x >= k->x + k->w ? x + 1 - k->x - k->w : 0;
++            if (d < best) {
++                best = d;
++                near = k;
++            }
+         }
+         k++;
+     }
+-    return NULL;
++    return near;
+ }
+ 
+ size_t
+@@ -327,6 +336,11 @@
+             }
+         }
+ 
++        if (kb->last_press->type == Code && kb->last_press->code_mod) {
++            zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, kb->last_press->code_mod, WL_KEYBOARD_KEY_STATE_RELEASED);
++            zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++        }
++
+         if (unlatch_shift) {
+             if (kb->debug) fprintf(stderr, "unlatch shift");
+             kb->mods ^= Shift;
+@@ -353,7 +367,8 @@
+             zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
+         }
+ 
+-        if (kb->compose >= 2) {
++        uint32_t c = kb->last_press->type == Code && !kb->last_press->code_mod ? kb->last_press->code : 0;
++        if (kb->compose >= 2 || (!kb->layout->abc && (c == KEY_SPACE || c == KEY_APOSTROPHE || c == KEY_ENTER))) {
+             kb->compose = 0;
+             kbd_switch_layout(kb, kb->last_abc_layout, kb->last_abc_index);
+         } else if (unlatch_shift||unlatch_ctrl||unlatch_alt||unlatch_super||unlatch_altgr||unlatch_tab) {
+@@ -474,6 +489,15 @@
+         }
+         break;
+     case Mod:
++        if (k->code == Shift && ((kb->mods & CapsLock) || monotime() - kb->last_shift < 350)) {
++            kb->mods = (kb->mods & ~(Shift | CapsLock)) | (kb->mods & CapsLock ? 0 : CapsLock);
++            kb->last_shift = 0;
++            zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, Shift, WL_KEYBOARD_KEY_STATE_RELEASED);
++            zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++            kbd_draw_layout(kb);
++            break;
++        }
++        kb->last_shift = monotime();
+         kb->mods ^= k->code;
+         if (kb->mods & k->code) {
+             if (kb->debug)
+@@ -645,29 +669,32 @@
+ {
+     const char *label = ((kb->mods & Shift)||((kb->mods & CapsLock) && 
+         strlen(k->label) == 1 && isalpha(k->label[0]))) ? k->shift_label : k->label;
++    bool caps = k->type == Mod && k->code == Shift && (kb->mods & CapsLock);
++    if (caps)
++        label = k->shift_label;
+     if (kb->debug)
+         fprintf(stderr, "Draw key +%d+%d %dx%d -> %s\n", k->x, k->y, k->w, k->h,
+                 label);
+     struct clr_scheme *scheme = &kb->schemes[k->scheme];
++    bool pressed = type == Press && kb->show_highlight;
+ 
++    if (kb->blank) {
++        draw_inset(kb, kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER, scheme->blank, scheme->rounding);
++        return;
++    }
+     switch (type) {
+     case None:
+     case Unpress:
+-        draw_inset(kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER,
+-                   scheme->fg, scheme->rounding);
+-        drw_draw_text(kb->surf, scheme->text, k->x, k->y, k->w, k->h,
+-                  KBD_KEY_BORDER, label, scheme->font_description);
+-        break;
+     case Press:
+-        draw_inset(kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER,
+-                   kb->show_highlight ? scheme->high : scheme->fg,
+-                   scheme->rounding);
+-        drw_draw_text(kb->surf,
+-                  kb->show_highlight ? scheme->text_press : scheme->text,
++        draw_inset(kb, kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER,
++                   pressed ? scheme->high : scheme->fg, scheme->rounding);
++        drw_draw_text(kb->surf, pressed ? scheme->text_press : scheme->text,
+                   k->x, k->y, k->w, k->h, KBD_KEY_BORDER, label,
+                   scheme->font_description);
+         break;
+     case Swipe:
++        if (!scheme->swipe.bgra[3])
++            break;
+         draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER,
+                         scheme->swipe, scheme->rounding);
+         drw_draw_text(kb->surf, scheme->text_swipe, k->x, k->y, k->w, k->h,
+@@ -678,25 +705,29 @@
+                   KBD_KEY_BORDER, label, scheme->font_description);
+     }
+ 
++    if (caps)
++        drw_fill_rectangle(kb->surf, pressed ? scheme->text_press : scheme->text, k->x + k->w / 2 - k->h / 6,
++                           k->y + k->h / 2 + k->h / 5, k->h / 3, 3, 0);
+ 
+-    if (kb->show_popup && (type == Press || type == Unpress)) {
++    if (kb->show_popup && type == Unpress)
+         kbd_clear_last_popup(kb);
+-
+-        kb->last_popup_x = k->x;
+-        kb->last_popup_y = kb->h + k->y - k->h;
+-        kb->last_popup_w = k->w;
+-        kb->last_popup_h = k->h;
+-
+-        drw_fill_rectangle(kb->popup_surf, scheme->bg, k->x,
+-                           kb->last_popup_y, k->w, k->h, scheme->rounding);
+-        draw_inset(kb->popup_surf, k->x, kb->last_popup_y, k->w, k->h,
+-                   KBD_KEY_BORDER,
+-                   kb->show_highlight ? scheme->high : scheme->fg,
+-                   scheme->rounding);
+-        drw_draw_text(kb->popup_surf,
+-                      kb->show_highlight ? scheme->text_press : scheme->text,
+-                      k->x, kb->last_popup_y, k->w, k->h, KBD_KEY_BORDER, label,
+-                      scheme->font_description);
++    if (kb->show_popup && type == Press && k->scheme == 0 && (k->type == Code || k->type == Copy)) {
++        static PangoFontDescription *big;
++        if (!big) {
++            big = pango_font_description_copy(scheme->font_description);
++            pango_font_description_set_size(big, pango_font_description_get_size(big) * 3 / 2);
++        }
++        kbd_clear_last_popup(kb);
++        double vx = k->x + KBD_KEY_BORDER, vy = kb->h + k->y + KBD_KEY_BORDER_Y;
++        double vw = k->w - 2 * KBD_KEY_BORDER, vh = k->h - 2 * KBD_KEY_BORDER_Y;
++        double bw = 1.5 * vw, bh = 1.35 * vh, bx = vx + vw / 2 - bw / 2;
++        bx = bx < 2 ? 2 : bx > kb->w - 2 - bw ? kb->w - 2 - bw : bx;
++        kb->last_popup_x = bx < vx ? bx : vx;
++        kb->last_popup_y = vy - bh;
++        kb->last_popup_w = bw + 2;
++        kb->last_popup_h = bh + vh + 3;
++        drw_balloon(kb->popup_surf, scheme->fg, scheme->shadow, vx, vy, vw, vh, bx, 10, scheme->rounding);
++        drw_draw_text(kb->popup_surf, scheme->text, bx, vy - bh, bw, bh, 0, label, big);
+     }
+ }
+ 
+@@ -720,7 +751,7 @@
+             next_key++;
+             continue;
+         }
+-        if ((next_key->type == Mod && kb->mods & next_key->code) ||
++        if ((next_key->type == Mod && kb->mods & (next_key->code == Shift ? Shift | CapsLock : next_key->code)) ||
+             (next_key->type == Compose && kb->compose)) {
+             kbd_draw_key(kb, next_key, Press);
+         } else {
+@@ -753,18 +784,24 @@
+ }
+ 
+ void
+-draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
++draw_inset(struct kbd *kb, struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+            uint32_t height, uint32_t border, Color color, int rounding)
+ {
+-    drw_fill_rectangle(ds, color, x + border, y + border, width - (border * 2),
+-                       height - (border * 2), rounding);
++    uint32_t by = border + KBD_KEY_BORDER_Y - KBD_KEY_BORDER;
++    drw_fill_rectangle(ds, kb->schemes[0].bg, x, y, width, height, 0);
++    if (kb->schemes[0].shadow.bgra[3] && color.color != kb->schemes[0].bg.color)
++        drw_over_rectangle(ds, kb->schemes[0].shadow, x + border, y + by + 1,
++                           width - (border * 2), height - (by * 2), rounding);
++    drw_over_rectangle(ds, color, x + border, y + by, width - (border * 2),
++                       height - (by * 2), rounding);
+ }
+ void
+ draw_over_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+                 uint32_t height, uint32_t border, Color color, int rounding)
+ {
+-    drw_over_rectangle(ds, color, x + border, y + border, width - (border * 2),
+-                       height - (border * 2), rounding);
++    uint32_t by = border + KBD_KEY_BORDER_Y - KBD_KEY_BORDER;
++    drw_over_rectangle(ds, color, x + border, y + by, width - (border * 2),
++                       height - (by * 2), rounding);
+ }
+ 
+ void
+diff -ruN orig/keyboard.h new/keyboard.h
+--- orig/keyboard.h	2026-12-04 13:55:49
++++ new/keyboard.h	2026-12-04 13:58:11
+@@ -56,6 +56,9 @@
+ 	Color text;
+ 	Color text_press;
+ 	Color text_swipe;
++	Color shadow;
++	Color blank;
++	Color trail;
+ 	char *font;
+ 	int rounding;
+ 	PangoFontDescription *font_description;
+@@ -97,6 +100,8 @@
+ 	bool debug;
+ 	bool show_popup;
+ 	bool show_highlight;
++	bool blank;
++	int64_t last_shift;
+ 
+ 	struct layout *layout;
+ 	struct clr_scheme *schemes;
+@@ -132,7 +137,7 @@
+ 	uint32_t last_popup_x, last_popup_y, last_popup_w, last_popup_h;
+ };
+ 
+-void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
++void draw_inset(struct kbd *kb, struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+                 uint32_t height, uint32_t border, Color color, int rounding);
+ void draw_over_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+                      uint32_t height, uint32_t border, Color color, int rounding);
+@@ -156,6 +161,7 @@
+ double kbd_get_row_length(struct key *k);
+ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
+ void kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index);
++void zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t time, uint32_t mods, enum wl_keyboard_key_state state);
+ void create_and_upload_keymap(struct kbd *kb, const char *name, uint32_t comp_unichr);
+ int64_t monotime();
+ 
+@@ -163,4 +169,7 @@
+ #error "make sure to define LAYOUT"
+ #endif
+ #include LAYOUT
++#ifndef KBD_KEY_BORDER_Y
++#define KBD_KEY_BORDER_Y KBD_KEY_BORDER
++#endif
+ #endif
+diff -ruN orig/layout.phoneos.h new/layout.phoneos.h
+--- orig/layout.phoneos.h	1970-01-01 01:00:00
++++ new/layout.phoneos.h	2026-12-04 13:58:54
+@@ -0,0 +1,181 @@
++#define KBD_PIXEL_HEIGHT 250
++#define KBD_PIXEL_LANDSCAPE_HEIGHT 120
++#define KBD_KEY_BORDER 4
++#define KBD_KEY_BORDER_Y 8
++
++#define L(l, u, c) {l, u, 1.0, Code, c}
++#define D(l, c) {l, l, 1.0, Code, c}
++#define S(l, c) {l, l, 1.0, Code, c, 0, Shift}
++#define P(l, c, w) {l, l, w, Code, c}
++#define U(l, c) {l, l, 1.0, Copy, c, 0, c}
++#define END {"", "", 0.0, EndRow}
++
++enum layout_id {
++	Abc = 0,
++	Num,
++	Sym,
++	Emoji,
++	Emoji1,
++	Emoji2,
++	Emoji3,
++	Emoji4,
++	Emoji5,
++	Index,
++	NumLayouts,
++};
++
++static struct key keys_abc[], keys_num[], keys_sym[], keys_emoji[], keys_emoji1[], keys_emoji2[], keys_emoji3[], keys_emoji4[], keys_emoji5[];
++
++static struct layout layouts[NumLayouts] = {
++  [Abc] = {keys_abc, "latin", "abc", true},
++  [Num] = {keys_num, "latin", "num", false},
++  [Sym] = {keys_sym, "latin", "sym", false},
++  [Emoji] = {keys_emoji, "latin", "emoji", false},
++  [Emoji1] = {keys_emoji1, "latin", "emoji1", false},
++  [Emoji2] = {keys_emoji2, "latin", "emoji2", false},
++  [Emoji3] = {keys_emoji3, "latin", "emoji3", false},
++  [Emoji4] = {keys_emoji4, "latin", "emoji4", false},
++  [Emoji5] = {keys_emoji5, "latin", "emoji5", false},
++  [Index] = {keys_abc, "latin", "index", false},
++};
++
++#define BOTTOM(...) \
++  __VA_ARGS__, \
++  {"☺", "☺", 1.25, Layout, 0, &layouts[Emoji], .scheme = 3}, \
++  {"space", "space", 5.0, Code, KEY_SPACE, .scheme = 4}, \
++  {"return", "return", 2.5, Code, KEY_ENTER, .scheme = 1}, \
++  {"", "", 0.0, Last}
++
++#define DELETE {"⌫", "⌫", 1.25, Code, KEY_BACKSPACE, .scheme = 3}
++#define GAP {"", "", 0.25, Pad}
++
++static struct key keys_abc[] = {
++  L("q", "Q", KEY_Q), L("w", "W", KEY_W), L("e", "E", KEY_E), L("r", "R", KEY_R), L("t", "T", KEY_T),
++  L("y", "Y", KEY_Y), L("u", "U", KEY_U), L("i", "I", KEY_I), L("o", "O", KEY_O), L("p", "P", KEY_P),
++  END,
++  {"", "", 0.5, Pad},
++  L("a", "A", KEY_A), L("s", "S", KEY_S), L("d", "D", KEY_D), L("f", "F", KEY_F), L("g", "G", KEY_G),
++  L("h", "H", KEY_H), L("j", "J", KEY_J), L("k", "K", KEY_K), L("l", "L", KEY_L),
++  {"", "", 0.5, Pad},
++  END,
++  {"⇧", "⬆", 1.25, Mod, Shift, .scheme = 2},
++  GAP,
++  L("z", "Z", KEY_Z), L("x", "X", KEY_X), L("c", "C", KEY_C), L("v", "V", KEY_V), L("b", "B", KEY_B),
++  L("n", "N", KEY_N), L("m", "M", KEY_M),
++  GAP,
++  DELETE,
++  END,
++  BOTTOM({"123", "123", 1.25, Layout, 0, &layouts[Num], .scheme = 1}),
++};
++
++#define PUNCTUATION \
++  GAP, \
++  P(".", KEY_DOT, 1.4), P(",", KEY_COMMA, 1.4), {"?", "?", 1.4, Code, KEY_DOT, 0, Shift}, \
++  {"!", "!", 1.4, Code, KEY_1, 0, Shift}, P("'", KEY_APOSTROPHE, 1.4), \
++  GAP, \
++  DELETE, \
++  END
++
++static struct key keys_num[] = {
++  D("1", KEY_1), D("2", KEY_2), D("3", KEY_3), D("4", KEY_4), D("5", KEY_5),
++  D("6", KEY_6), D("7", KEY_7), D("8", KEY_8), D("9", KEY_9), D("0", KEY_0),
++  END,
++  D("-", KEY_MINUS), D("/", KEY_SLASH), S(":", KEY_SEMICOLON), D(";", KEY_SEMICOLON), S("(", KEY_9),
++  S(")", KEY_0), U("£", 0xa3), S("&", KEY_7), S("@", KEY_2), S("\"", KEY_APOSTROPHE),
++  END,
++  {"#+=", "#+=", 1.25, Layout, 0, &layouts[Sym], .scheme = 1},
++  PUNCTUATION,
++  BOTTOM({"ABC", "ABC", 1.25, BackLayer, .scheme = 1}),
++};
++
++static struct key keys_sym[] = {
++  D("[", KEY_LEFTBRACE), D("]", KEY_RIGHTBRACE), S("{", KEY_LEFTBRACE), S("}", KEY_RIGHTBRACE), S("#", KEY_3),
++  S("%", KEY_5), S("^", KEY_6), S("*", KEY_8), S("+", KEY_EQUAL), D("=", KEY_EQUAL),
++  END,
++  S("_", KEY_MINUS), D("\\", KEY_BACKSLASH), S("|", KEY_BACKSLASH), S("~", KEY_GRAVE), D("<", KEY_102ND),
++  S(">", KEY_SLASH), U("€", 0x20ac), S("$", KEY_4), U("¥", 0xa5), U("•", 0x2022),
++  END,
++  {"123", "123", 1.25, Layout, 0, &layouts[Num], .scheme = 1},
++  PUNCTUATION,
++  BOTTOM({"ABC", "ABC", 1.25, BackLayer, .scheme = 1}),
++};
++
++#define E(l, c) {l, l, 1.0, Copy, c, 0, c, .scheme = 5}
++#define C(l, n) {l, l, 1.25, Layout, 0, &layouts[n], .scheme = 6}
++#define EMOJI_BOTTOM \
++  {"ABC", "ABC", 1.25, BackLayer, .scheme = 1}, C("🙂", Emoji), C("👋", Emoji1), C("🐻", Emoji2), C("🍔", Emoji3), C("⚽", Emoji4), C("💜", Emoji5), \
++  {"⌫", "⌫", 1.25, Code, KEY_BACKSPACE, .scheme = 3}, {"", "", 0.0, Last}
++
++static struct key keys_emoji[] = {
++  E("😀", 0x1f600), E("😃", 0x1f603), E("😄", 0x1f604), E("😁", 0x1f601), E("😆", 0x1f606), E("😅", 0x1f605), E("😂", 0x1f602), E("🤣", 0x1f923),
++  END,
++  E("🙂", 0x1f642), E("😉", 0x1f609), E("😊", 0x1f60a), E("😇", 0x1f607), E("🥰", 0x1f970), E("😍", 0x1f60d), E("😘", 0x1f618), E("😋", 0x1f60b),
++  END,
++  E("😜", 0x1f61c), E("🤔", 0x1f914), E("😏", 0x1f60f), E("😴", 0x1f634), E("😢", 0x1f622), E("😭", 0x1f62d), E("😡", 0x1f621), E("🥳", 0x1f973),
++  END,
++  EMOJI_BOTTOM,
++};
++
++static struct key keys_emoji1[] = {
++  E("👋", 0x1f44b), E("🤚", 0x1f91a), E("👌", 0x1f44c), E("🤞", 0x1f91e), E("🤙", 0x1f919), E("👍", 0x1f44d), E("👎", 0x1f44e), E("👏", 0x1f44f),
++  END,
++  E("🙌", 0x1f64c), E("🙏", 0x1f64f), E("💪", 0x1f4aa), E("👀", 0x1f440), E("🤝", 0x1f91d), E("👶", 0x1f476), E("👦", 0x1f466), E("👧", 0x1f467),
++  END,
++  E("👨", 0x1f468), E("👩", 0x1f469), E("👴", 0x1f474), E("👵", 0x1f475), E("🙋", 0x1f64b), E("🙈", 0x1f648), E("🙉", 0x1f649), E("🙊", 0x1f64a),
++  END,
++  EMOJI_BOTTOM,
++};
++
++static struct key keys_emoji2[] = {
++  E("🐶", 0x1f436), E("🐱", 0x1f431), E("🐭", 0x1f42d), E("🐹", 0x1f439), E("🐰", 0x1f430), E("🦊", 0x1f98a), E("🐻", 0x1f43b), E("🐼", 0x1f43c),
++  END,
++  E("🐨", 0x1f428), E("🐯", 0x1f42f), E("🦁", 0x1f981), E("🐮", 0x1f42e), E("🐷", 0x1f437), E("🐸", 0x1f438), E("🐵", 0x1f435), E("🐔", 0x1f414),
++  END,
++  E("🐧", 0x1f427), E("🐦", 0x1f426), E("🦆", 0x1f986), E("🦉", 0x1f989), E("🐴", 0x1f434), E("🦄", 0x1f984), E("🐝", 0x1f41d), E("🌸", 0x1f338),
++  END,
++  EMOJI_BOTTOM,
++};
++
++static struct key keys_emoji3[] = {
++  E("🍏", 0x1f34f), E("🍎", 0x1f34e), E("🍐", 0x1f350), E("🍊", 0x1f34a), E("🍋", 0x1f34b), E("🍌", 0x1f34c), E("🍉", 0x1f349), E("🍇", 0x1f347),
++  END,
++  E("🍓", 0x1f353), E("🍒", 0x1f352), E("🍑", 0x1f351), E("🍍", 0x1f34d), E("🥝", 0x1f95d), E("🍅", 0x1f345), E("🥑", 0x1f951), E("🥦", 0x1f966),
++  END,
++  E("🌽", 0x1f33d), E("🥕", 0x1f955), E("🍞", 0x1f35e), E("🧀", 0x1f9c0), E("🍕", 0x1f355), E("🍔", 0x1f354), E("🍟", 0x1f35f), E("🍰", 0x1f370),
++  END,
++  EMOJI_BOTTOM,
++};
++
++static struct key keys_emoji4[] = {
++  E("⚽", 0x26bd), E("🏀", 0x1f3c0), E("🏈", 0x1f3c8), E("⚾", 0x26be), E("🎾", 0x1f3be), E("🏐", 0x1f3d0), E("🎱", 0x1f3b1), E("🏓", 0x1f3d3),
++  END,
++  E("⛳", 0x26f3), E("🎮", 0x1f3ae), E("🎲", 0x1f3b2), E("🎸", 0x1f3b8), E("🚗", 0x1f697), E("🚕", 0x1f695), E("🚌", 0x1f68c), E("🚓", 0x1f693),
++  END,
++  E("🚑", 0x1f691), E("🚲", 0x1f6b2), E("🚂", 0x1f682), E("🚀", 0x1f680), E("🏠", 0x1f3e0), E("🌊", 0x1f30a), E("🎁", 0x1f381), E("🎉", 0x1f389),
++  END,
++  EMOJI_BOTTOM,
++};
++
++static struct key keys_emoji5[] = {
++  E("🧡", 0x1f9e1), E("💛", 0x1f49b), E("💚", 0x1f49a), E("💙", 0x1f499), E("💜", 0x1f49c), E("🖤", 0x1f5a4), E("🤍", 0x1f90d), E("💔", 0x1f494),
++  END,
++  E("💕", 0x1f495), E("💖", 0x1f496), E("💯", 0x1f4af), E("✨", 0x2728), E("🔥", 0x1f525), E("⭐", 0x2b50), E("🌙", 0x1f319), E("🌈", 0x1f308),
++  END,
++  E("🎵", 0x1f3b5), E("💤", 0x1f4a4), E("💬", 0x1f4ac), E("👻", 0x1f47b), E("💩", 0x1f4a9), E("🎂", 0x1f382), E("🍺", 0x1f37a), E("⏰", 0x23f0),
++  END,
++  EMOJI_BOTTOM,
++};
++
++#undef L
++#undef D
++#undef S
++#undef P
++#undef U
++#undef END
++#undef BOTTOM
++#undef DELETE
++#undef GAP
++#undef PUNCTUATION
++#undef E
++#undef C
++#undef EMOJI_BOTTOM
+diff -ruN orig/main.c new/main.c
+--- orig/main.c	2026-12-04 13:55:49
++++ new/main.c	2026-12-04 14:04:13
+@@ -80,6 +80,23 @@
+ static uint8_t bg_alpha = 0;
+ static bool bg_alpha_defined = false;
+ static int corner_radius = -1;
++static int flick_px = 0;
++static double flick_speed = 0;
++static bool print_visibility = false;
++static int announced = -1;
++static struct key *held = NULL;
++static int held_x, held_y, held_n;
++static uint32_t held_time;
++static int64_t held_deadline;
++static int held_path[128][3];
++static int glide_path[512][2], glide_n, glide_id;
++static struct zwp_input_method_v2 *input_method;
++static uint32_t im_serial, im_hint, im_purpose, said_hint = -1, said_purpose = -1;
++static char im_before[81], im_said[81] = "\1";
++static bool im_dirty, trackpad;
++static int pad_x, pad_y, rep_n;
++static struct key *rep;
++static int64_t rep_at;
+ 
+ 
+ 
+@@ -251,6 +268,112 @@
+     return p;
+ }
+ 
++static void
++print_glide(void)
++{
++    if (keyboard.print_intersect && keyboard.last_swipe && glide_n > 0) {
++        printf("\x10%u %u", keyboard.w, keyboard.h);
++        for (int i = 0; i < glide_n; i++)
++            printf(" %d %d", glide_path[i][0], glide_path[i][1]);
++    }
++    glide_n = 0;
++}
++
++static bool
++is_key(struct key *k, uint32_t code)
++{
++    return k && k->type == Code && k->code == code;
++}
++
++static void
++tap_key(uint32_t code, uint32_t mods)
++{
++    uint32_t t = monotime() + keyboard.last_press_offset;
++    zwp_virtual_keyboard_v1_key_mods(keyboard.vkbd, t, mods, WL_KEYBOARD_KEY_STATE_PRESSED);
++    zwp_virtual_keyboard_v1_modifiers(keyboard.vkbd, mods, 0, 0, 0);
++    zwp_virtual_keyboard_v1_key(keyboard.vkbd, t, code, WL_KEYBOARD_KEY_STATE_PRESSED);
++    zwp_virtual_keyboard_v1_key(keyboard.vkbd, t, code, WL_KEYBOARD_KEY_STATE_RELEASED);
++    zwp_virtual_keyboard_v1_key_mods(keyboard.vkbd, t, mods, WL_KEYBOARD_KEY_STATE_RELEASED);
++    zwp_virtual_keyboard_v1_modifiers(keyboard.vkbd, keyboard.mods, 0, 0, 0);
++}
++
++static void
++start_trackpad(int x, int y)
++{
++    held = NULL;
++    glide_n = 0;
++    trackpad = keyboard.blank = true;
++    pad_x = x;
++    pad_y = y;
++    kbd_clear_last_popup(&keyboard);
++    kbd_draw_layout(&keyboard);
++    printf("\x13\n");
++    fflush(stdout);
++}
++
++static void
++move_trackpad(int x, int y)
++{
++    for (; x - pad_x >= 10; pad_x += 10)
++        tap_key(KEY_RIGHT, 0);
++    for (; pad_x - x >= 10; pad_x -= 10)
++        tap_key(KEY_LEFT, 0);
++    for (; y - pad_y >= 40; pad_y += 40)
++        tap_key(KEY_DOWN, 0);
++    for (; pad_y - y >= 40; pad_y -= 40)
++        tap_key(KEY_UP, 0);
++}
++
++static void
++draw_trail(void)
++{
++    int n = glide_n < 24 ? glide_n : 24, (*p)[2] = glide_path + glide_n - n, r = 8;
++    int x0 = p[0][0], y0 = p[0][1], x1 = x0, y1 = y0;
++    for (int i = 1; i < n; i++) {
++        x0 = p[i][0] < x0 ? p[i][0] : x0;
++        x1 = p[i][0] > x1 ? p[i][0] : x1;
++        y0 = p[i][1] < y0 ? p[i][1] : y0;
++        y1 = p[i][1] > y1 ? p[i][1] : y1;
++    }
++    kbd_clear_last_popup(&keyboard);
++    keyboard.last_popup_x = x0 > r ? x0 - r : 0;
++    keyboard.last_popup_y = keyboard.h + y0 > r ? keyboard.h + y0 - r : 0;
++    keyboard.last_popup_w = x1 + r - keyboard.last_popup_x;
++    keyboard.last_popup_h = keyboard.h + y1 + r - keyboard.last_popup_y;
++    drw_trail(keyboard.popup_surf, keyboard.schemes[0].trail, p, n, keyboard.h, r);
++}
++
++static void
++command(char *line)
++{
++    char *text = strchr(line, '\t');
++    if (line[0] == 's') {
++        uint8_t m = line[1] == '1' && keyboard.layout->abc && !(keyboard.mods & CapsLock) ? keyboard.mods | Shift : keyboard.mods & ~Shift;
++        if (m == keyboard.mods)
++            return;
++        keyboard.mods = m;
++        zwp_virtual_keyboard_v1_modifiers(keyboard.vkbd, m, 0, 0, 0);
++        if (layer_surface_configured)
++            kbd_draw_layout(&keyboard);
++    } else if (line[0] == 'f') {
++        sscanf(line + 1, "%d %lf", &flick_px, &flick_speed);
++    } else if (line[0] == 'r' && text && input_method) {
++        zwp_input_method_v2_delete_surrounding_text(input_method, atoi(line + 1), 0);
++        zwp_input_method_v2_commit_string(input_method, text + 1);
++        zwp_input_method_v2_commit(input_method, im_serial);
++    }
++}
++
++static void
++commit_held(bool replay)
++{
++    struct key *k = held;
++    held = NULL;
++    kbd_press_key(&keyboard, k, held_time);
++    for (int i = 0; replay && i < held_n; i++)
++        kbd_motion_key(&keyboard, held_path[i][2], held_path[i][0], held_path[i][1]);
++}
++
+ void
+ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+               uint32_t time, struct wl_surface *surface, int32_t id,
+@@ -266,10 +389,29 @@
+     touch_x = wl_fixed_to_int(x);
+     touch_y = wl_fixed_to_int(y);
+ 
+-    kbd_unpress_key(&keyboard, time);
++    if ((trackpad || rep) && id != glide_id)
++        return;
++    if (trackpad || rep)
++        wl_touch_cancel(NULL, NULL);
++    if (held)
++        commit_held(false);
++    print_glide();
++    kbd_release_key(&keyboard, time);
++    glide_path[0][0] = touch_x;
++    glide_path[0][1] = touch_y;
++    glide_n = 1;
++    glide_id = id;
+ 
+     next_key = kbd_get_key(&keyboard, touch_x, touch_y);
+-    if (next_key) {
++    if (next_key && flick_px) {
++        held = next_key;
++        held_x = touch_x;
++        held_y = touch_y;
++        held_time = time;
++        held_n = 0;
++        held_deadline = monotime() + (is_key(held, KEY_SPACE) ? 350 : is_key(held, KEY_BACKSPACE) ? 450 : 200);
++        kbd_draw_key(&keyboard, next_key, Press);
++    } else if (next_key) {
+         kbd_press_key(&keyboard, next_key, time);
+     } else if (keyboard.compose) {
+         keyboard.compose = 0;
+@@ -286,6 +428,29 @@
+         return;
+     }
+ 
++    if (id != glide_id)
++        return;
++    if (trackpad || rep) {
++        if (rep)
++            kbd_draw_key(&keyboard, rep, Unpress);
++        trackpad = keyboard.blank = false;
++        rep = NULL;
++        glide_n = 0;
++        if (layer_surface_configured)
++            kbd_draw_layout(&keyboard);
++        return;
++    }
++    if (held) {
++        int dx = held_n ? held_path[held_n - 1][0] - held_x : 0;
++        int dy = held_n ? held_path[held_n - 1][1] - held_y : 0;
++        if (dy > 2 * abs(dx) && 3 * dy > flick_px && 2 * dy >= flick_speed * (time - held_time)) {
++            kbd_clear_last_popup(&keyboard);
++            hide();
++            return;
++        }
++        commit_held(9 * (dx * dx + dy * dy) > flick_px * flick_px);
++    }
++    print_glide();
+     kbd_release_key(&keyboard, time);
+ }
+ 
+@@ -302,7 +467,38 @@
+     touch_x = wl_fixed_to_int(x);
+     touch_y = wl_fixed_to_int(y);
+ 
++    if (id != glide_id || rep)
++        return;
++    if (trackpad) {
++        move_trackpad(touch_x, touch_y);
++        return;
++    }
++    if (glide_n == 512)
++        for (glide_n = 0; glide_n < 256; glide_n++) {
++            glide_path[glide_n][0] = glide_path[2 * glide_n][0];
++            glide_path[glide_n][1] = glide_path[2 * glide_n][1];
++        }
++    glide_path[glide_n][0] = touch_x;
++    glide_path[glide_n++][1] = touch_y;
++    if (held) {
++        int dx = touch_x - held_x, dy = touch_y - held_y;
++        if (held_n < 128) {
++            held_path[held_n][0] = touch_x;
++            held_path[held_n][1] = touch_y;
++            held_path[held_n++][2] = time;
++        }
++        if (dx * dx + dy * dy < flick_px * flick_px)
++            return;
++        if (dy > 2 * abs(dx) && dy >= flick_speed * (time - held_time)) {
++            kbd_clear_last_popup(&keyboard);
++            hide();
++            return;
++        }
++        commit_held(true);
++    }
+     kbd_motion_key(&keyboard, time, touch_x, touch_y);
++    if (!keyboard.last_press && keyboard.last_swipe)
++        draw_trail();
+ }
+ 
+ void
+@@ -313,6 +509,10 @@
+ void
+ wl_touch_cancel(void *data, struct wl_touch *wl_touch)
+ {
++    held = rep = NULL;
++    trackpad = keyboard.blank = false;
++    if (layer_surface_configured)
++        kbd_draw_layout(&keyboard);
+ }
+ 
+ void
+@@ -524,6 +724,8 @@
+ void
+ im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
++    im_said[0] = 1;
++    said_hint = said_purpose = -1;
+     show();
+ }
+ 
+@@ -537,6 +739,15 @@
+ im_surrounding_text(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+                     const char *text, uint32_t cursor, uint32_t anchor)
+ {
++    const char *start = text, *end = text + cursor;
++    for (const char *p = text; p < end; p++)
++        if (*p == '\n')
++            start = p + 1;
++    if (end - start > 80)
++        for (start = end - 80; (*start & 0xc0) == 0x80; start++)
++            ;
++    memcpy(im_before, start, end - start);
++    im_before[end - start] = 0;
+ }
+ 
+ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+@@ -547,11 +758,19 @@
+ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+                      uint32_t hint, uint32_t purpose)
+ {
++    static int popup = -1;
++    if (popup < 0)
++        popup = keyboard.show_popup;
++    keyboard.show_popup = popup && purpose != 8 && purpose != 9 && !(hint & 0x40);
++    im_hint = hint;
++    im_purpose = purpose;
+ }
+ 
+ void
+ im_done(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
++    im_serial++;
++    im_dirty = true;
+ }
+ 
+ void
+@@ -688,6 +907,8 @@
+         stderr,
+         "  --alpha [int]          - Set alpha value for all colors [0-255]\n");
+     fprintf(stderr, "  --auto                 - Automatically toggle visibility based on focus\n");
++    fprintf(stderr, "  --flick-hide [px] [px/ms] - Hide on a downward flick starting on a key\n");
++    fprintf(stderr, "  --print-visibility     - Print \\x0e (shown) or \\x0f (hidden) lines to standard output\n");
+     fprintf(stderr, "  --bg [rrggbb|aa]       - Set color of background\n");
+     fprintf(stderr, "  --fg [rrggbb|aa]       - Set color of keys\n");
+     fprintf(stderr, "  --fg-sp [rrggbb|aa]    - Set color of special keys\n");
+@@ -741,6 +962,9 @@
+ void
+ hide()
+ {
++    held = rep = NULL;
++    glide_n = 0;
++    trackpad = keyboard.blank = false;
+     if (!layer_surface) {
+         return;
+     }
+@@ -1110,6 +1334,15 @@
+         } else if ((!strcmp(argv[i], "-auto")) ||
+                    (!strcmp(argv[i], "--auto"))) {
+             im_auto = true;
++        } else if (!strcmp(argv[i], "--flick-hide")) {
++            if (i >= argc - 2) {
++                usage(argv[0]);
++                exit(1);
++            }
++            flick_px = atoi(argv[++i]);
++            flick_speed = atof(argv[++i]);
++        } else if (!strcmp(argv[i], "--print-visibility")) {
++            print_visibility = true;
+         } else if ((!strcmp(argv[i], "-wayland-layer")) ||
+                    (!strcmp(argv[i], "--wayland-layer"))) {
+             if (i >= argc - 1) {
+@@ -1258,7 +1491,7 @@
+              landscape_layer_names_list);
+ 
+     if (im_mgr != NULL) {
+-        struct zwp_input_method_v2 *input_method =
++        input_method =
+             zwp_input_method_manager_v2_get_input_method(im_mgr, seat);
+         zwp_input_method_v2_add_listener(input_method, &input_method_listener, NULL);
+     }
+@@ -1271,11 +1504,15 @@
+     if (!hidden)
+         show();
+ 
+-    struct pollfd fds[2];
++    struct pollfd fds[3];
+     int WAYLAND_FD = 0;
+     int SIGNAL_FD = 1;
+     fds[WAYLAND_FD].events = POLLIN;
+     fds[SIGNAL_FD].events = POLLIN;
++    fds[2].fd = STDIN_FILENO;
++    fds[2].events = POLLIN;
++    char in[4096];
++    size_t in_n = 0;
+ 
+     fds[WAYLAND_FD].fd = wl_display_get_fd(display);
+     if (fds[WAYLAND_FD].fd == -1) {
+@@ -1298,8 +1535,64 @@
+     }
+ 
+     while (run_display) {
++        if (print_visibility && announced != (layer_surface != NULL)) {
++            announced = layer_surface != NULL;
++            printf(announced ? "\x0e\n" : "\x0f\n");
++            fflush(stdout);
++        }
++        if (im_dirty && !keyboard.last_swipe) {
++            im_dirty = false;
++            if (strcmp(im_before, im_said)) {
++                strcpy(im_said, im_before);
++                printf("\x11%s\n", im_said);
++            }
++            if (im_hint != said_hint || im_purpose != said_purpose)
++                printf("\x12%u %u\n", said_hint = im_hint, said_purpose = im_purpose);
++            fflush(stdout);
++        }
+         wl_display_flush(display);
+-        poll(fds, 2, -1);
++        int64_t now = monotime(), due = held ? held_deadline : rep ? rep_at : -1;
++        poll(fds, 3, due < 0 ? -1 : due < now ? 0 : due - now);
++        now = monotime();
++        if (held && now >= held_deadline) {
++            int dx = held_n ? held_path[held_n - 1][0] - held_x : 0;
++            int dy = held_n ? held_path[held_n - 1][1] - held_y : 0;
++            if (is_key(held, KEY_SPACE) && dx * dx + dy * dy <= 144) {
++                start_trackpad(held_x + dx, held_y + dy);
++            } else if (is_key(held, KEY_BACKSPACE)) {
++                rep = held;
++                held = NULL;
++                rep_n = 0;
++                rep_at = now;
++            } else {
++                commit_held(true);
++            }
++        }
++        if (rep && now >= rep_at) {
++            bool word = rep_n++ >= 20;
++            tap_key(KEY_BACKSPACE, word ? Ctrl : 0);
++            printf(word ? "\x17\n" : "\b\n");
++            fflush(stdout);
++            rep_at = now + (word ? 220 : 90);
++        }
++        if (fds[2].revents & POLLIN) {
++            ssize_t got = read(STDIN_FILENO, in + in_n, sizeof(in) - 1 - in_n);
++            if (got <= 0) {
++                fds[2].fd = -1;
++            } else {
++                in_n += got;
++                char *line = in, *nl;
++                while ((nl = memchr(line, '\n', in + in_n - line))) {
++                    *nl = 0;
++                    command(line);
++                    line = nl + 1;
++                }
++                in_n -= line - in;
++                memmove(in, line, in_n);
++                if (in_n == sizeof(in) - 1)
++                    in_n = 0;
++            }
++        }
+ 
+         if (fds[WAYLAND_FD].revents & POLLIN)
+             wl_display_dispatch(display);

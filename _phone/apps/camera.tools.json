@@ -1,0 +1,15 @@
+{
+ "app": "Camera",
+ "tools": [
+  {
+   "name": "take_photo",
+   "description": "Take a photo with the front camera.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   },
+   "open": true
+  }
+ ]
+}

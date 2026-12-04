@@ -1,0 +1,5 @@
+PhoneOS V2
+
+The glide decoder in apps/glide.py is ported from FlorisBoard's StatisticalGlideTypingClassifier
+(https://github.com/florisboard/florisboard, Copyright The FlorisBoard Contributors, Apache License 2.0),
+itself from AnySoftKeyboard pull request 1870 by Étienne Desticourt.

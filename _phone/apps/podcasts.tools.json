@@ -1,0 +1,22 @@
+{
+  "app": "Podcasts",
+  "tools": [
+    {"name": "subscribe_podcast", "open": true, "description": "Subscribe to a podcast by name.",
+     "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "The podcast's name, such as In Our Time"}}, "required": ["name"]}},
+    {"name": "unsubscribe_podcast", "description": "Unsubscribe from a podcast.",
+     "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "The podcast's name"}}, "required": ["name"]}},
+    {"name": "play_podcast", "open": true, "description": "Play a podcast: carries on the episode in progress, else the newest one. Leave the name out to resume the last podcast.",
+     "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "The podcast's name"}}, "required": []}},
+    {"name": "pause_podcast", "description": "Pause the podcast.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "skip_podcast", "description": "Skip forward or back in the podcast.",
+     "parameters": {"type": "object", "properties": {"seconds": {"type": "integer", "description": "Seconds to skip, negative to go back"}}, "required": ["seconds"]}},
+    {"name": "podcast_speed", "description": "Set the podcast playback speed.",
+     "parameters": {"type": "object", "properties": {"speed": {"type": "number", "description": "Speed, such as 1.5"}}, "required": ["speed"]}},
+    {"name": "podcast_sleep", "description": "Stop the podcast after some minutes, or at the end of the episode.",
+     "parameters": {"type": "object", "properties": {"minutes": {"type": "integer", "description": "Minutes; leave out to stop at the end of the episode"}}, "required": []}},
+    {"name": "podcast_section", "description": "Jump to a section (chapter) of the playing podcast episode: next, previous, a number, or words from its title.",
+     "parameters": {"type": "object", "properties": {"section": {"type": "string", "description": "next, previous, a section number, or words from the section title"}}, "required": ["section"]}},
+    {"name": "list_sections", "description": "Read out the sections (chapters) of the playing podcast episode.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "new_podcasts", "description": "Say which podcast episodes are new this week.", "parameters": {"type": "object", "properties": {}}}
+  ]
+}

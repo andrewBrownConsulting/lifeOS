@@ -1,0 +1,18 @@
+#!/bin/sh
+CONF=$HOME/.config/phoneos/mail.json
+[ "$1" = password ] && exec python3 -Ic "import json,sys;print(json.load(open(sys.argv[1]))['password'])" "$CONF"
+[ "$1" ] && while :; do mail-sync; sleep "$1"; done
+[ -f "$CONF" ] && [ -f ~/.config/phoneos/mail/mbsyncrc ] || exit 0
+DIR=$HOME/.cache/phoneos/mail
+mkdir -p "$DIR" ~/.cache/phoneos/bar ~/Mail
+exec 9>"$DIR/lock"
+flock -n 9 || { flock -w 120 9; exit 0; }
+export NOTMUCH_CONFIG=$HOME/.config/phoneos/mail/notmuch
+err=$(mbsync -q -c ~/.config/phoneos/mail/mbsyncrc -a 2>&1)
+ok=$?
+notmuch new --quiet >/dev/null 2>&1
+count=$(notmuch count folder:INBOX tag:unread 2>/dev/null)
+auth=$([ $ok != 0 ] && echo "$err" | grep -qiE 'auth|login|password|credentials' && echo 1)
+mark=$([ "$auth" ] || [ -n "$(ls ~/.local/share/phoneos/mail-outbox 2>/dev/null)" ] && echo ! || { [ "${count:-0}" -gt 0 ] && echo "$count"; })
+printf %s "$mark" >~/.cache/phoneos/bar/Mail
+python3 -Ic "import json,sys,time;json.dump({'at':int(time.time()),'ok':sys.argv[1]=='0','error':'' if sys.argv[1]=='0' else ([l for l in sys.argv[2].splitlines() if l.strip()] or [''])[-1],'auth':bool(sys.argv[3])},open(sys.argv[4]+'.tmp','w'))" "$ok" "$err" "$auth" "$DIR/sync.json" && mv "$DIR/sync.json.tmp" "$DIR/sync.json"

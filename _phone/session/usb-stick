@@ -1,0 +1,106 @@
+#!/bin/sh
+U=user
+D=/var/lib/usb-stick
+IMG=$D/stick.img
+MNT=/media/usb-stick
+STATE=$D/state
+ERR=/run/usb-stick.error
+G=${USB_STICK_GADGET:-/sys/kernel/config/usb_gadget/g1}
+UDCS=${USB_STICK_UDCS:-/sys/class/udc}
+F=$G/functions/mass_storage.0
+LUN=$F/lun.0
+ID=$(id -u $U):$(id -g $U)
+
+fail() { echo "$*" >&2; on && { echo "$*" >$ERR; mark '!'; }; exit 1; }
+on() { [ "$(cat $STATE 2>/dev/null)" = on ]; }
+state() { echo $1 >$STATE; }
+mark() { [ "$(cat $D/mark 2>/dev/null || echo x)" = "$1" ] && return; echo "$1" >$D/mark; su -s /bin/sh -c 'if [ -n "$2" ]; then mkdir -p "${1%/*}" && echo "$2" >"$1"; else rm -f "$1"; fi' $U - /home/$U/.cache/phoneos/bar/USB "$1"; }
+bind() { echo $1 2>/dev/null >$G/UDC || { sleep 1; echo $1 2>/dev/null >$G/UDC; }; }
+restore() { rm -f $G/configs/c.1/mass_storage.0; rmdir $F 2>/dev/null; bind $u; trap - HUP INT TERM; fail "$1"; }
+udc() { grep . $G/UDC 2>/dev/null || ls $UDCS 2>/dev/null | head -1; }
+host() { cat "$UDCS/$(udc)/state" 2>/dev/null; }
+inserted() { grep -q . $LUN/file 2>/dev/null; }
+linked() { [ -e $G/configs/c.1/mass_storage.0 ]; }
+show() {
+	if ! on; then mark ""
+	elif ! linked; then mark '!'
+	elif [ "$(host)" != configured ]; then mark on
+	elif inserted; then mark "in use"
+	else mark ejected; fi
+}
+users() { for p in $(fuser -m "$MNT" 2>/dev/null); do set -- $(tr '\0' '\n' </proc/$p/cmdline); case $1 in *python*) shift ;; esac; n=${1##*/}; echo ${n%.py}; done | sort -u | xargs; }
+
+link() {
+	linked && return
+	u=$(udc)
+	[ -n "$u" ] || fail "This phone has no USB device port the system can use"
+	trap '' HUP INT TERM
+	[ -d $G ] || { mkdir -p $G/strings/0x409 $G/configs/c.1 && echo 0x18d1 >$G/idVendor && echo 0xd001 >$G/idProduct; }
+	echo 2>/dev/null >$G/UDC
+	echo 0xEF >$G/bDeviceClass; echo 0x02 >$G/bDeviceSubClass; echo 0x01 >$G/bDeviceProtocol
+	mkdir -p $F && echo 1 >$LUN/removable && echo 0 >$LUN/ro && echo "PhoneOS USB Stick" >$LUN/inquiry_string && ln -s $F $G/configs/c.1/ || restore "This phone's kernel has no USB mass storage"
+	bind $u || restore "The USB port wouldn't take USB Stick; unplug the cable and try again"
+	trap - HUP INT TERM
+}
+
+local_mount() {
+	mountpoint -q "$MNT" && return
+	fsck.exfat -p "$IMG" >/dev/null 2>&1
+	[ $? -le 1 ] || fail "USB Stick has damage the phone can't repair; turn it on and repair it on the computer"
+	modprobe -qa exfat loop
+	mkdir -p "$MNT"
+	mount -t exfat -o loop,noatime,uid=${ID%:*},gid=${ID#*:},fmask=0133,dmask=0022 "$IMG" "$MNT" || fail "The phone couldn't open USB Stick"
+}
+
+local_unmount() {
+	if mountpoint -q "$MNT"; then umount "$MNT" 2>/dev/null || fail "USB Stick is open in $(users) on the phone; close it and try again"; fi
+	losetup -j "$IMG" | grep -q . && fail "USB Stick is still open on the phone; try again in a moment"
+}
+
+fits() {
+	free=$(df -Pk $D | awk 'NR==2 {print int($4 / 1048576)}')
+	old=$(( $(stat -c %s "$IMG" 2>/dev/null || echo 0) / 1073741824 ))
+	room=$((free + old - 2))
+	n=${1:-$((room / 2 > 32 ? 32 : room / 2))}
+	[ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le "$room" ] || fail "Not enough space: the phone can give USB Stick at most $((room > 0 ? room : 0)) GB and keep 2 GB for itself"
+}
+
+create() {
+	rm -f "$IMG"
+	fallocate -l ${n}G "$IMG" && mkfs.exfat -L "USB Stick" "$IMG" >/dev/null || { rm -f "$IMG"; fail "The phone couldn't make USB Stick's storage"; }
+}
+
+mkdir -p $D
+[ "$1" = watch ] || { exec 9>/run/usb-stick.lock; flock 9; }
+case $1 in
+on)
+	rm -f $ERR
+	[ -f "$IMG" ] || { fits; create; }
+	local_unmount
+	state on
+	link
+	sync
+	inserted || echo "$IMG" >$LUN/file || fail "The USB port wouldn't take USB Stick"
+	show ;;
+off)
+	rm -f $ERR
+	inserted && { echo 1 2>/dev/null >$LUN/forced_eject || echo 2>/dev/null >$LUN/file; }
+	inserted && fail "The computer won't let go of USB Stick; eject it there or unplug the cable"
+	sync
+	grep -q . $G/UDC 2>/dev/null || { u=$(ls $UDCS 2>/dev/null | head -1); [ -z "$u" ] || bind $u; }
+	state off; show
+	[ ! -f "$IMG" ] || local_mount ;;
+size)
+	on && fail "Stop USB Stick before changing its size"
+	fits "$2"; local_unmount; create; local_mount ;;
+status)
+	echo "state=$(on && echo on || echo off) host=$(host) udc=$(udc) linked=$(linked && echo yes || echo no) medium=$(inserted && echo in || echo out) size=$(stat -c %s "$IMG" 2>/dev/null || echo 0) free=$(df -Pk $D | awk 'NR==2 {print $4 * 1024}')" ;;
+tick)
+	on && linked && ! inserted && [ "$(host)" != configured ] && [ -f "$IMG" ] && echo "$IMG" >$LUN/file
+	show ;;
+watch)
+	if on; then "$0" on; else "$0" off; fi
+	while sleep 2; do "$0" tick; done ;;
+*)
+	echo "usage: usb-stick on|off|size GB|status|tick|watch" >&2; exit 2 ;;
+esac

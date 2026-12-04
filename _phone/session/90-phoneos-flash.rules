@@ -1,0 +1,2 @@
+SUBSYSTEM=="leds", KERNEL=="*:flash", RUN+="/bin/chmod 666 /sys%p/brightness"
+SUBSYSTEM=="backlight", RUN+="/bin/chmod 666 /sys%p/brightness"

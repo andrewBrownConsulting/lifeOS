@@ -1,0 +1,15 @@
+{
+ "app": "Authenticator",
+ "tools": [
+  {"name": "get_code", "description": "Read out and copy the current two-factor (2FA, authenticator, verification or login) code for an account, as in my GitHub code.",
+   "parameters": {"type": "object", "properties": {"account": {"type": "string", "description": "The service or account name, such as GitHub or Google"}}, "required": ["account"]}},
+  {"name": "list_accounts", "description": "Say which accounts have two-factor codes in the authenticator.",
+   "parameters": {"type": "object", "properties": {}, "required": []}},
+  {"name": "add_account", "open": true, "description": "Add a two-factor (2FA, authenticator) account from its QR code, with the camera or from the latest picture or screenshot, or by typing its secret key.",
+   "parameters": {"type": "object", "properties": {"source": {"type": "string", "enum": ["camera", "picture", "typed"], "description": "picture if a screenshot, photo or picture is mentioned, typed if typing a key is mentioned, otherwise camera"}}, "required": []}},
+  {"name": "delete_account", "open": true, "description": "Delete a two-factor account from the authenticator (it can be restored).",
+   "parameters": {"type": "object", "properties": {"account": {"type": "string", "description": "The service or account name"}}, "required": ["account"]}},
+  {"name": "restore_account", "open": true, "description": "Undo deleting a two-factor account.",
+   "parameters": {"type": "object", "properties": {"account": {"type": "string", "description": "The service or account name; leave out for the last one deleted"}}, "required": []}}
+ ]
+}

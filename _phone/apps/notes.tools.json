@@ -1,0 +1,40 @@
+{
+ "app": "Notes",
+ "tools": [
+  {
+   "name": "new_note",
+   "description": "Write a new note.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "The note: a short title line, then the rest"
+     },
+     "folder": {
+      "type": "string",
+      "description": "Folder to put it in, only if one is named"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   },
+   "open": true
+  },
+  {
+   "name": "read_note",
+   "description": "Read out a note found by a word in it, or the latest note.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "words": {
+      "type": "string",
+      "description": "Words to look for; leave out for the latest note"
+     }
+    },
+    "required": []
+   }
+  }
+ ]
+}

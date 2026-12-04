@@ -1,0 +1,37 @@
+{
+ "app": "Headphones",
+ "tools": [
+  {
+   "name": "connect_headphones",
+   "description": "Connect paired headphones.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Part of the headphones' name; leave out for the first paired ones"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "disconnect_headphones",
+   "description": "Disconnect the connected headphones.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "headphones_status",
+   "description": "Say which headphones are connected and their battery.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ ]
+}
