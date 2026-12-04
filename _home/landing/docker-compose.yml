@@ -1,0 +1,23 @@
+services:
+  web:
+    image: caddy:2-alpine
+    container_name: homeos-landing
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/site:ro
+      - status:/status:ro
+  check:
+    image: alpine:3.21
+    container_name: homeos-landing-check
+    restart: unless-stopped
+    network_mode: host
+    command: sh -c "apk add --no-cache curl jq >/dev/null && /check.sh"
+    volumes:
+      - ./check.sh:/check.sh:ro
+      - ./site:/site:ro
+      - status:/status
+      - /mnt:/host-mnt:ro,rslave
+volumes:
+  status:

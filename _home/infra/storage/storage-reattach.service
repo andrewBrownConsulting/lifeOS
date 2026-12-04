@@ -1,0 +1,10 @@
+[Unit]
+Description=Remount /mnt/storage after the USB drive comes back and restart containers using it
+After=dev-disk-by\x2dlabel-storage.device
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/storage-reattach
+
+[Install]
+WantedBy=dev-disk-by\x2dlabel-storage.device

@@ -1,0 +1,11 @@
+:3500 {
+	handle /status.json {
+		root * /status
+		header Cache-Control no-store
+		file_server
+	}
+	handle {
+		root * /site
+		file_server
+	}
+}

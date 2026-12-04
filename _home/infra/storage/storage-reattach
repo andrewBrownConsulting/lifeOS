@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+MNT=/mnt/storage
+mountpoint -q "$MNT" && ls "$MNT" >/dev/null 2>&1 && exit 0
+umount -l "$MNT" 2>/dev/null || true
+mount "$MNT"
+logger -t storage-reattach "remounted $MNT"
+systemctl is-active -q docker || exit 0
+for c in $(docker ps -q); do
+  if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}' "$c" | grep -q "^$MNT\| $MNT"; then
+    docker restart "$c" >/dev/null && logger -t storage-reattach "restarted $(docker inspect --format '{{.Name}}' "$c")"
+  fi
+done

@@ -1,0 +1,24 @@
+{
+    "timestamp": 1795892799.862093,
+    "devices": [
+        {
+            "id": "bf215247abf8b657c9njvt",
+            "ip": "192.168.1.253",
+            "uuid": "10d853ea43bac5be",
+            "active": 2,
+            "encrypt": true,
+            "productKey": "stp9bwdi1zmd5mkr",
+            "token": true,
+            "wf_cfg": true,
+            "sl": 0,
+            "clientLink": 3,
+            "name": "",
+            "key": "",
+            "mac": "",
+            "ability": 0,
+            "dev_type": "default",
+            "origin": "broadcast",
+            "ver": "3.5"
+        }
+    ]
+}

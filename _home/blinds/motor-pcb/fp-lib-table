@@ -1,0 +1,5 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "UJ20_C_H_G_MSMT_4B_P16_TR") (type "KiCad") (uri "/Users/andrewbrown/Documents/Mouser/UJ20_C_H_G_MSMT_4B_P16_TR") (options "") (descr ""))
+	(lib (name "LIB_NCP708MU330TAG") (type "KiCad") (uri "/Users/andrewbrown/Documents/Mouser/LIB_NCP708MU330TAG/NCP708MU330TAG/KiCad") (options "") (descr ""))
+)

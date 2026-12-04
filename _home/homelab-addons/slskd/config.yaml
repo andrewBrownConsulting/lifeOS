@@ -1,0 +1,33 @@
+name: slskd
+version: "0.26.2"
+slug: slskd
+description: Soulseek client for searching and downloading songs (also used by Explo). Finished downloads go into /media/Music/Soulseek.
+url: https://github.com/slskd/slskd
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+map:
+  - media:rw
+  - addon_config:rw
+ports:
+  5030/tcp: 5030
+  50300/tcp: 50300
+ports_description:
+  5030/tcp: Web UI
+  50300/tcp: Soulseek incoming connections (forward on the router for better results)
+webui: http://[HOST]:[PORT:5030]
+options:
+  soulseek_username: ""
+  soulseek_password: ""
+  web_username: slskd
+  web_password: ""
+  api_key: ""
+schema:
+  soulseek_username: str
+  soulseek_password: password
+  web_username: str
+  web_password: password
+  api_key: password

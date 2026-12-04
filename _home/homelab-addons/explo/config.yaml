@@ -1,0 +1,24 @@
+name: Explo
+version: "1.2.0"
+slug: explo
+description: Weekly ListenBrainz recommendations downloaded into /media/Music/Explo, with playlists created in Navidrome.
+url: https://github.com/LumePart/Explo
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+map:
+  - media:rw
+  - addon_config:rw
+ports:
+  7288/tcp: 7288
+ports_description:
+  7288/tcp: Web UI
+webui: http://[HOST]:[PORT:7288]
+options:
+  ui_username: ""
+  ui_password: ""
+schema:
+  ui_username: str?
+  ui_password: password?

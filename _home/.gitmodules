@@ -1,0 +1,9 @@
+[submodule "home-assistant"]
+	path = home-assistant
+	url = git@github.com:andrewBrownConsulting/home-assistant.git
+[submodule "home-music"]
+	path = home-music
+	url = git@github.com:andrewBrownConsulting/home-music.git
+[submodule "tv-ready"]
+	path = tv-ready
+	url = git@github.com:andrewBrownConsulting/tv-ready.git

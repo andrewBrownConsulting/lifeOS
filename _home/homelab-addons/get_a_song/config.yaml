@@ -1,0 +1,24 @@
+name: Get a song
+version: "0.2.2"
+slug: get_a_song
+description: Type a song in Home Assistant and the best copy on Soulseek is downloaded into your music library (via slskd).
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+homeassistant_api: true
+services:
+  - mqtt:need
+# talks to slskd (inside Home Music) at http://local-home-music:5030 over the add-on network; no ports of its own
+options:
+  slskd_api_key: ""
+  navidrome_username: ""
+  navidrome_password: ""
+  music_assistant_provider: ""
+schema:
+  slskd_api_key: password
+  navidrome_username: str?
+  navidrome_password: password?
+  music_assistant_provider: str?

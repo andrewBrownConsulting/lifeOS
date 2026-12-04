@@ -1,0 +1,15 @@
+services:
+  voice-inbox:
+    image: rclone/rclone
+    container_name: voice-inbox
+    restart: unless-stopped
+    user: "1000:1000"
+    command: serve webdav /data --addr :8080
+    volumes:
+      - ./exchange:/data
+    networks:
+      - ai
+
+networks:
+  ai:
+    external: true
