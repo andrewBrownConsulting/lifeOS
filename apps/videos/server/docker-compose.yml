@@ -1,0 +1,15 @@
+services:
+  mediaos:
+    build: .
+    container_name: mediaos
+    restart: unless-stopped
+    ports:
+      - "3400:3000"
+    env_file: .env
+    environment:
+      OLLAMA_URL: http://host.docker.internal:11434
+      TITLE_MODEL: ${TITLE_MODEL:-qwen2.5:7b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/.cache

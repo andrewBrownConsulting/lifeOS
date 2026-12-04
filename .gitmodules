@@ -1,0 +1,9 @@
+[submodule "apps/music/server/home-music"]
+	path = apps/music/server/home-music
+	url = git@github.com:andrewBrownConsulting/home-music.git
+[submodule "house/home-assistant"]
+	path = house/home-assistant
+	url = git@github.com:andrewBrownConsulting/home-assistant.git
+[submodule "house/tv-ready"]
+	path = house/tv-ready
+	url = git@github.com:andrewBrownConsulting/tv-ready.git
