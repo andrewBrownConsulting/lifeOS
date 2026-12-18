@@ -106,7 +106,7 @@ out/perf-<timestamp>.json.
 
     scripts/vm.sh create dev && scripts/vm.sh start dev
     scripts/vm.sh run dev scripts/deploy.sh full     # once per new vm (installs the packages), then plain deploy
-    scripts/vm.sh view                               # watch every running vm live at http://127.0.0.1:8799/
+    scripts/vm.sh view                               # use every running vm live at http://127.0.0.1:8799/
     scripts/vm.sh run dev scripts/phone.sh pad tap   # any phone script, pointed at the vm
     scripts/vm.sh stop dev | destroy dev | list
 
@@ -118,5 +118,9 @@ Mail runs against the vm's own dovecot and an SMTP sink: `scripts/vm.sh run dev 
 mailbox and signs Mail in as andy@phone.test; `... mail-fixture say sam TEXT` delivers a message, `break` / `fix` changes the
 password, `smtp off|on` stops or starts the sink and `ls INBOX|Sent` lists a folder. Contacts and Calendar test against a
 Radicale server installed in the vm only (not on the apk line).
+
+The view is live: a click or drag on the screen is a finger (os/scripts/vm_live.py runs a uinput touchscreen and the power and
+volume keys in the vm, fed over one SSH stream), the stroke is drawn over the screen with its gesture and speed, and the
+Power, Vol - and Vol + buttons are held as long as you hold them.
 
 Alfred works as on the phone: the base has the models, and `start` copies Alfred's voices from the phone once (cached in out/vm/alfred). Instances live in out/vm/<name> (a copy-on-write overlay; SSH from port 2301 up). The display is software rendered.

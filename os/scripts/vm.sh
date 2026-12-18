@@ -95,7 +95,7 @@ view) VM_HOME=$HOME_DIR exec python3 scripts/vm_view.py ;;
 *)
 	cat >&2 <<'EOF'
 usage: scripts/vm.sh create|start|stop|destroy|log NAME
-       scripts/vm.sh list | view                        view: watch every running vm at http://127.0.0.1:8799/
+       scripts/vm.sh list | view                        view: use every running vm at http://127.0.0.1:8799/
        scripts/vm.sh run NAME COMMAND ...               run a phone script against the vm, e.g.
                                                         scripts/vm.sh run dev scripts/deploy.sh full
                                                         scripts/vm.sh run dev scripts/phone.sh pad tap
