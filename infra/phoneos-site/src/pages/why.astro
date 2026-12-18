@@ -1,0 +1,217 @@
+---
+import Base from "../layouts/Base.astro";
+
+const android = [
+  { name: "Apps", note: "Kotlin and Java" },
+  { name: "Android Runtime", note: "a virtual machine for app code" },
+  { name: "Android framework", note: "dozens of system services" },
+  { name: "Google Play Services", note: "always running, always connected" },
+  { name: "SurfaceFlinger", note: "compositor between apps and the screen" },
+  { name: "Vendor drivers", note: "closed, tied to one Android version" },
+  { name: "Vendor Linux kernel", note: "frozen when the phone shipped" },
+];
+const phoneos = [
+  { name: "PhoneOS", note: "the Pad, the apps and Alfred, in Python and GTK" },
+  { name: "Sway", note: "an off-the-shelf Wayland compositor" },
+  { name: "Mesa Freedreno", note: "open graphics driver" },
+  { name: "Mainline Linux", note: "the current kernel, display, input and audio" },
+  { name: "postmarketOS", note: "the Linux distribution underneath" },
+];
+
+const gestures = [
+  ["Swipe up", "Back, up one level"],
+  ["Swipe up from the bottom edge", "Home, from anywhere"],
+  ["Swipe down", "Whatever the app means by it: full screen, a list of chapters"],
+  ["Swipe left or right", "Whatever the app means by it: the next song, the next photo"],
+  ["Drag slowly", "Move through a menu, or a grid in two directions; at the edge it keeps going"],
+  ["Tap", "The screen's action: choose the highlighted item, play or pause, take a photo"],
+  ["Hold", "The longer action: lyrics, talk, record a video"],
+  ["Tap an edge", "The same as swiping towards it"],
+  ["Hold the power button", "Talk to the assistant"],
+];
+
+---
+<Base title="Why not Android" description="How PhoneOS and HomeOS work without Android or the cloud: your stuff, your feeds, your assistant.">
+  <section class="intro">
+    <div class="wrap">
+      <span class="label">Why not Android</span>
+      <h1>Fewer layers between your finger and the screen.</h1>
+      <p class="lede">Android is a huge system built to sell your attention through millions of apps. PhoneOS does less, on purpose, and HomeOS keeps what matters at home, so it stays private and yours.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="label">How it works</span>
+        <h2>Two stacks on the same phone</h2>
+        <p>Both run on the OnePlus 6. Android puts seven layers between an app and the hardware. PhoneOS has five, all of them open. Everything beneath PhoneOS itself is open source, apart from small firmware files for the radios and graphics chip.</p>
+      </div>
+      <div class="stacks">
+        <figure class="stack">
+          <figcaption>Android</figcaption>
+          <ol>{android.map((l) => <li><b>{l.name}</b><span>{l.note}</span></li>)}</ol>
+        </figure>
+        <figure class="stack ours">
+          <figcaption>PhoneOS</figcaption>
+          <ol>{phoneos.map((l) => <li><b>{l.name}</b><span>{l.note}</span></li>)}</ol>
+        </figure>
+      </div>
+      <p class="hw">Both sit on the same hardware: a Snapdragon 845, 6 or 8 GB of RAM, a 60 Hz OLED screen.</p>
+    </div>
+  </section>
+
+  <section class="section" id="own">
+    <div class="wrap split">
+      <div class="section-head">
+        <span class="label">Own your stuff</span>
+        <h2>PhoneOS is the satellite. HomeOS is the base.</h2>
+        <p>Your data lives in your house, on a server you own, not in an account someone can close.</p>
+      </div>
+      <ul class="points">
+        <li><b>HomeOS keeps everything.</b> Texts, calls, WhatsApp, photos, contacts and notes are stored at home and backed up every night to a second drive.</li>
+        <li><b>The phone works offline.</b> It keeps a full copy, queues what you do and catches up when it can reach home again, from anywhere.</li>
+        <li><b>From your desk too.</b> HomeOS has its own site behind your own password: read and send texts, see calls, find the phone, even when the phone is off.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="consume">
+    <div class="wrap split">
+      <div class="section-head">
+        <span class="label">Control what you see</span>
+        <h2>We control the means of consumption</h2>
+        <p>What you read, watch and listen to is chosen by you, fetched by HomeOS and kept at home. No platform's algorithm decides what you see next.</p>
+      </div>
+      <ul class="points">
+        <li><b>You choose the sources.</b> Channels, shows, feeds and newsletters you subscribed to, nothing slipped in.</li>
+        <li><b>Stripped at home.</b> Sponsor segments and ads are cut out on the server before you press play. No Shorts, no tracking.</li>
+        <li><b>Yours to keep.</b> Videos, podcasts, articles, books and audiobooks are downloaded and archived, ready offline, and nobody can take them back.</li>
+        <li><b>Finite.</b> Every feed has an end. No autoplay, no endless scroll.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="texts">
+    <div class="wrap split">
+      <div class="section-head">
+        <span class="label">Every chat, one inbox</span>
+        <h2>Leaving WhatsApp's app costs nothing</h2>
+        <p>WhatsApp's moat is its network, not its app. PhoneOS routes around it.</p>
+      </div>
+      <ul class="points">
+        <li><b>One list.</b> WhatsApp and SMS conversations together in Texts, with full history.</li>
+        <li><b>Always connected.</b> HomeOS runs the bridge, so messages keep arriving while the phone sleeps or is off.</li>
+        <li><b>Open underneath.</b> Messages travel over Matrix, an open protocol owned by no one.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="freedom">
+    <div class="wrap split">
+      <div class="section-head">
+        <span class="label">Freedom</span>
+        <h2>Nothing phones home</h2>
+        <p>There's no account to sign in to and nothing reporting what you do.</p>
+      </div>
+      <ul class="points">
+        <li><b>No Google services.</b> No Play Services, no advertising ID, no background syncing to anyone's cloud.</li>
+        <li><b>Your own servers.</b> Music, photos, messages and everything you watch come from HomeOS, in your house.</li>
+        <li><b>An assistant that stays at home.</b> Speech recognition and the language model run on the phone and on HomeOS. Nothing you say goes to a data centre.</li>
+        <li><b>You always see what it's doing.</b> Playing, recording, listening, uploading, offline: if the phone is doing it, the screen shows it.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="open">
+    <div class="wrap split">
+      <div class="section-head">
+        <span class="label">Open</span>
+        <h2>A 2018 phone on a 2026 kernel</h2>
+        <p>Android phones stop getting updates when the maker stops porting its closed drivers. Mainline Linux doesn't depend on the maker.</p>
+      </div>
+      <ul class="points">
+        <li><b>Mainline Linux.</b> The same kernel that runs servers and laptops, kept current by thousands of developers rather than one phone company.</li>
+        <li><b>Open graphics.</b> Mesa's Freedreno driver runs the Adreno GPU with no closed graphics code.</li>
+        <li><b>The camera, straight from the sensor.</b> libcamera reads the sensor directly, with no vendor camera software.</li>
+        <li><b>Built on postmarketOS.</b> A community Linux distribution that supports hundreds of phones, so the work can reach beyond one model.</li>
+      </ul>
+    </div>
+  </section>
+  <section class="section" id="gestures">
+    <div class="wrap split">
+      <div class="section-head">
+        <span class="label">Gestures for everything</span>
+        <h2>One set of gestures, every app</h2>
+        <p>The bottom third of every screen is the pad. It belongs to the system and means the same thing everywhere, so you learn it once. Apps use gestures for their actions instead of buttons.</p>
+      </div>
+      <dl class="gestures">
+        {gestures.map(([g, m]) => (
+          <div>
+            <dt>{g}</dt>
+            <dd>{m}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </section>
+
+  <section class="section" id="ai">
+    <div class="wrap split">
+      <div class="section-head">
+        <span class="label">AI that's yours</span>
+        <h2>An assistant built into the phone</h2>
+        <p>Hold the power button on any screen, even with the screen off, and talk. Let go and the answer rises out of the pad.</p>
+      </div>
+      <ul class="points">
+        <li><b>It can use the phone.</b> Every app tells Alfred what it can do, so he can send a text, take a photo, play a playlist or read your notifications for you.</li>
+        <li><b>It runs on hardware you own.</b> Speech recognition runs on the phone and the language model on HomeOS, reached securely from anywhere. Nothing you say goes to a third party.</li>
+      </ul>
+    </div>
+  </section>
+
+</Base>
+
+<style>
+  .intro { padding-block: clamp(48px, 8vw, 96px); }
+  .intro .wrap { display: grid; gap: 20px; }
+  .intro h1 { max-width: 20ch; }
+
+  .stacks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: end; }
+  .stack { margin: 0; display: grid; gap: 12px; min-width: 0; }
+  .stack figcaption { font-weight: 650; color: var(--text); font-size: 18px; }
+  .stack ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .stack li { display: grid; gap: 2px; padding: 14px 18px; border-radius: 12px; background: var(--surface); }
+  .stack li span { color: var(--muted); font-size: 14px; }
+  .stack b { color: var(--soft); font-weight: 600; }
+  .ours li { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+  .ours li:first-child { background: var(--accent); }
+  .ours li:first-child b { color: #fff; }
+  .ours li:first-child span { color: var(--accent-text); }
+  .hw { margin-top: 24px; color: var(--muted); font-size: 15px; }
+
+  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .numbers div { background: var(--bg); padding: 24px; display: grid; gap: 4px; align-content: start; }
+  .numbers .value { font-size: 38px; font-weight: 650; color: var(--text); letter-spacing: -0.02em; }
+  .numbers .what { color: var(--accent-text); font-weight: 500; }
+  .numbers p { color: var(--muted); font-size: 15px; }
+  .fine { margin-top: 16px; color: var(--muted); font-size: 14px; }
+
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 48px; align-items: start; }
+  .split .section-head { margin-bottom: 0; }
+  .points { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
+  .points li { color: var(--secondary); padding-left: 20px; border-left: 2px solid var(--raised); }
+  .points b { color: var(--text); font-weight: 600; display: block; }
+
+  .gestures { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .gestures div { background: var(--bg); padding: 18px 20px; display: grid; gap: 4px; }
+  .gestures dt { color: var(--text); font-weight: 600; }
+  .gestures dd { margin: 0; color: var(--secondary); font-size: 15px; }
+  @media (max-width: 520px) { .gestures { grid-template-columns: minmax(0, 1fr); } }
+
+  section[id] { scroll-margin-top: 64px; }
+
+  @media (max-width: 800px) {
+    .stacks, .split { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

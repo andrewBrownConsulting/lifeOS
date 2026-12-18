@@ -1,0 +1,322 @@
+---
+import Base from "../layouts/Base.astro";
+import * as L from "lucide-static";
+
+const icons = Object.fromEntries(
+  Object.entries({
+    Phone: L.Phone, Camera: L.Camera, Gallery: L.Image, Texts: L.MessageCircle, Mail: L.Mail, Notes: L.FilePenLine,
+    Calendar: L.Calendar, Clock: L.AlarmClock, Contacts: L.BookUser, Music: L.Music, Podcasts: L.Mic,
+    Videos: L.Clapperboard, Reading: L.Rss, Maps: L.MapPin, Browser: L.Globe, Files: L.Folder, Authenticator: L.KeyRound, "Wi-Fi": L.Wifi,
+    Headphones: L.Headphones, "USB Stick": L.Usb, Alfred: L.Sparkles, Settings: L.Settings,
+  }).map(([k, v]) => [k, v.replace(/width="\d+"|height="\d+"/g, "")])
+);
+const house = L.House.replace(/width="\d+"|height="\d+"/g, "");
+const back = L.ChevronLeft.replace(/width="\d+"|height="\d+"/g, "");
+const gestures = [
+  ["Home and Back", "The two buttons on the Pad's left edge, always there"],
+  ["Tap", "Open, select, play or pause"],
+  ["Swipe left or right", "Move, or change item: next song, next photo"],
+  ["Swipe down", "Move down a list"],
+  ["Swipe up", "Back one level"],
+  ["Up from the bottom edge", "Home, without the button"],
+  ["Hold", "The screen's longer action; the border lights up"],
+];
+---
+<Base title="Try it" description="Try PhoneOS in your browser: drive a simulated phone with the gesture Pad, the bottom third of every screen.">
+  <section class="try">
+    <div class="wrap grid">
+      <div class="copy">
+        <h1>Try the Pad</h1>
+        <p class="lede">Drag on the bottom third of the phone with your mouse or finger. Every app answers the same few gestures, and your swipe is drawn as you make it.</p>
+        <ul class="help">
+          {gestures.map(([g, d]) => <li><b>{g}</b><span>{d}</span></li>)}
+        </ul>
+        <p class="quiet">Keyboard works too: arrow keys, Enter to tap, Backspace for Back, H for Home.</p>
+        <p class="now" id="now" aria-live="polite"></p>
+      </div>
+
+      <div class="phonewrap">
+        <div class="device">
+          <div class="screen" id="screen">
+            <div class="bar"><span id="time">9:41</span><span>Wi-Fi · 82%</span></div>
+            <div class="app" id="app"></div>
+            <div class="pad" id="pad">
+              <div class="side">
+                <button class="key" id="kHome" aria-label="Home" set:html={house} />
+                <button class="key" id="kBack" aria-label="Back" set:html={back} />
+              </div>
+            </div>
+            <canvas class="trail" id="trail" aria-hidden="true"></canvas>
+            <div class="toast" id="toast"></div>
+          </div>
+        </div>
+        <p class="quiet caption">A web version for trying the gestures, with sample content. The real PhoneOS runs on the phone.</p>
+      </div>
+    </div>
+  </section>
+  <script type="application/json" id="icons" set:html={JSON.stringify(icons)}></script>
+</Base>
+
+<style>
+  .try { padding-block: clamp(32px, 6vw, 80px); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(24px, 5vw, 72px); align-items: center; }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } .phonewrap { order: -1; justify-self: center; } }
+  h1 { font-size: clamp(36px, 5vw, 52px); line-height: 1.05; margin: 0 0 12px; }
+  .help { list-style: none; margin: 20px 0 12px; padding: 0; }
+  .help li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--raised); }
+  .help b { color: var(--accent); }
+  .now { background: var(--surface); border: 1px solid var(--raised); border-radius: 16px; padding: 14px 16px; margin-top: 18px; min-height: 3.2em; }
+  .caption { max-width: 36ch; text-align: center; margin: 14px auto 0; font-size: 14px; }
+</style>
+
+<style is:global>
+  .phonewrap { --w: min(380px, 86vw, calc((100svh - 140px) * 400 / 844)); width: calc(var(--w) + 28px); }
+  .device { padding: 14px; border-radius: calc(var(--w) * .14); background: linear-gradient(150deg, #3a3a44, #15151a 45%, #26262e); box-shadow: 0 40px 80px -30px #000, inset 0 0 0 1px #4a4a55, inset 0 0 0 3px #111; }
+  .screen { --u: calc(var(--w) / 400); --padh: calc(844 * var(--u) / 3); position: relative; width: var(--w); aspect-ratio: 400 / 844; background: #0f0f14; color: #fff; border-radius: calc(var(--w) * .11); overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; line-height: 1.3; }
+  .screen svg { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  .screen .bar { position: absolute; inset: 0 0 auto; height: calc(36 * var(--u)); display: flex; justify-content: space-between; align-items: center; padding: 0 calc(28 * var(--u)); color: #9a9aa8; font-size: calc(13 * var(--u)); z-index: 3; }
+  .screen .app { position: absolute; left: 0; right: 0; top: calc(36 * var(--u)); height: calc(808 * var(--u) - var(--padh)); overflow: hidden; }
+  .screen .pad { position: absolute; left: calc(8 * var(--u)); right: calc(8 * var(--u)); bottom: calc(8 * var(--u)); height: calc(var(--padh) - 16 * var(--u)); background: #16161e; border: 1px solid #23232e; border-radius: calc(32 * var(--u)); cursor: grab; transition: border-color .2s; }
+  .screen .pad.glow { border-color: #3a3a4a; }
+  .screen .pad.hold { border-color: #eab308; }
+  .screen .side { position: absolute; left: calc(8 * var(--u)); top: calc(8 * var(--u)); bottom: calc(8 * var(--u)); width: calc(70 * var(--u)); display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
+  .screen .key { flex: 1; background: #20202c; border: 1px solid #2a2a38; border-radius: calc(24 * var(--u)); color: #8a8aa0; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .screen .key:active { background: #2a2a38; }
+  .screen .key:focus-visible { outline: 2px solid #3b82f6; }
+  .screen .trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  .screen .toast { position: absolute; left: 50%; top: calc(46 * var(--u)); transform: translateX(-50%); background: #1c1c28ee; border: 1px solid #2a2a38; font-size: calc(13 * var(--u)); padding: calc(6 * var(--u)) calc(14 * var(--u)); border-radius: 99px; white-space: nowrap; opacity: 0; transition: opacity .25s; z-index: 4; pointer-events: none; }
+  .screen .toast.on { opacity: 1; }
+  .screen .s { padding: 0 calc(24 * var(--u)); height: 100%; display: flex; flex-direction: column; }
+  .screen .title { font-size: calc(28 * var(--u)); font-weight: 700; margin: calc(8 * var(--u)) 0 calc(12 * var(--u)); }
+  .screen .clock { font-size: calc(44 * var(--u)); font-weight: 300; text-align: center; line-height: 1.1; margin-top: 0; }
+  .screen .date { color: #9a9aa8; font-size: calc(18 * var(--u)); text-align: center; }
+  .screen .apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: calc(8 * var(--u)); }
+  .screen .cell { display: flex; flex-direction: column; align-items: center; gap: calc(2 * var(--u)); padding: calc(2 * var(--u)) 0; border-radius: calc(16 * var(--u)); border: 1px solid transparent; cursor: pointer; background: none; color: inherit; font: inherit; }
+  .screen .cell.hl, .screen .row.hl { background: #2a2a38; border-color: #3b82f6; }
+  .screen .tile { width: calc(48 * var(--u)); height: calc(48 * var(--u)); border-radius: calc(12 * var(--u)); display: grid; place-items: center; color: #fff; }
+  .screen .name { font-size: calc(11 * var(--u)); color: #d4d4dc; white-space: nowrap; }
+  .screen .rows { display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
+  .screen .row { display: flex; gap: calc(12 * var(--u)); align-items: center; padding: calc(10 * var(--u)) calc(12 * var(--u)); border-radius: calc(14 * var(--u)); border: 1px solid transparent; font-size: calc(15 * var(--u)); }
+  .screen .row small { display: block; color: #9a9aa8; font-size: calc(12 * var(--u)); }
+  .screen .grow { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .screen .dot { width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; background: #3b82f6; flex: none; }
+  .screen .av { width: calc(36 * var(--u)); height: calc(36 * var(--u)); border-radius: 50%; display: grid; place-items: center; font-weight: 700; flex: none; font-size: calc(14 * var(--u)); }
+  .screen .art { width: calc(300 * var(--u)); aspect-ratio: 1; margin: calc(4 * var(--u)) auto 0; border-radius: calc(20 * var(--u)); display: grid; place-items: center; transition: transform .2s, opacity .2s; color: #ffffff55; }
+  .screen .art svg { width: 30%; height: 30%; }
+  .screen .art.paused { opacity: .55; transform: scale(.96); }
+  .screen .song { text-align: center; margin-top: calc(14 * var(--u)); font-size: calc(19 * var(--u)); font-weight: 700; }
+  .screen .artist { text-align: center; color: #9a9aa8; font-size: calc(14 * var(--u)); }
+  .screen .prog { height: calc(4 * var(--u)); background: #2a2a38; border-radius: 4px; margin: calc(14 * var(--u)) 0 calc(6 * var(--u)); overflow: hidden; }
+  .screen .prog i { display: block; height: 100%; background: #f43f5e; width: 0; }
+  .screen .times { display: flex; justify-content: space-between; color: #9a9aa8; font-size: calc(12 * var(--u)); }
+  .screen .photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(2 * var(--u)); margin: 0 calc(-24 * var(--u)); }
+  .screen .photos div { aspect-ratio: 1; border: 2px solid transparent; }
+  .screen .photos div.hl { border-color: #3b82f6; }
+  .screen .photo { position: absolute; inset: 0; }
+  .screen .bubble { max-width: 78%; padding: calc(8 * var(--u)) calc(12 * var(--u)); border-radius: calc(16 * var(--u)); font-size: calc(14 * var(--u)); margin-bottom: calc(6 * var(--u)); line-height: 1.35; }
+  .screen .me { align-self: flex-end; background: #15803d; }
+  .screen .them { align-self: flex-start; background: #23232e; }
+  .screen .thread { display: flex; flex-direction: column; flex: 1; justify-content: flex-end; padding-bottom: calc(8 * var(--u)); }
+  .screen .view { position: absolute; inset: 0; background: radial-gradient(circle at 30% 30%, #64748b, #1e293b 60%, #0b1020); }
+  .screen .shut { position: absolute; inset: 0; background: #fff; opacity: 0; transition: opacity .3s; }
+  .screen .big { font-size: calc(40 * var(--u)); font-weight: 300; }
+  .screen .sw { width: calc(44 * var(--u)); height: calc(26 * var(--u)); border-radius: 99px; background: #3f3f46; position: relative; flex: none; }
+  .screen .sw::after { content: ""; position: absolute; top: calc(3 * var(--u)); left: calc(3 * var(--u)); width: calc(20 * var(--u)); height: calc(20 * var(--u)); border-radius: 50%; background: #fff; transition: left .2s; }
+  .screen .sw.on { background: #f97316; }
+  .screen .sw.on::after { left: calc(21 * var(--u)); }
+  .screen .blank { flex: 1; display: grid; place-items: center; text-align: center; color: #9a9aa8; font-size: calc(14 * var(--u)); padding: 0 calc(16 * var(--u)); }
+  .screen .blank .tile { margin: 0 auto calc(12 * var(--u)); }
+  @media (prefers-reduced-motion: reduce) { .screen * { transition: none !important; } }
+</style>
+
+<script>
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const ICONS: Record<string, string> = JSON.parse($("icons").textContent || "{}");
+  const appEl = $("app"), pad = $("pad"), canvas = $("trail") as HTMLCanvasElement;
+  const APPS: [string, string, string][] = [["Phone", "#10b981", "#047857"], ["Camera", "#64748b", "#334155"], ["Gallery", "#ec4899", "#be185d"], ["Texts", "#22c55e", "#15803d"], ["Mail", "#2563eb", "#1e3a8a"], ["Notes", "#f59e0b", "#b45309"], ["Calendar", "#d946ef", "#a21caf"], ["Clock", "#f97316", "#c2410c"], ["Contacts", "#6366f1", "#4338ca"], ["Music", "#f43f5e", "#be123c"], ["Podcasts", "#14b8a6", "#0f766e"], ["Videos", "#ef4444", "#b91c1c"], ["Reading", "#fb923c", "#c2410c"], ["Maps", "#84cc16", "#4d7c0f"], ["Browser", "#0284c7", "#075985"], ["Files", "#06b6d4", "#0e7490"], ["Authenticator", "#8b5cf6", "#6d28d9"], ["Wi-Fi", "#3b82f6", "#1d4ed8"], ["Headphones", "#a855f7", "#7e22ce"], ["USB Stick", "#0ea5e9", "#0369a1"], ["Alfred", "#eab308", "#a16207"], ["Settings", "#71717a", "#3f3f46"]];
+  const tile = (n: string) => { const a = APPS.find((x) => x[0] == n)!; return `<div class="tile" style="background:linear-gradient(160deg,${a[1]},${a[2]})">${ICONS[n] || ""}</div>`; };
+  const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  const SONGS: [string, string, number, string, string][] = [["Lantern Hours", "The Quiet Coast", 214, "#f43f5e", "#7c2d12"], ["Northern Line", "Marlow Field", 187, "#0ea5e9", "#1e1b4b"], ["Paper Moons", "Ivy Hale", 243, "#eab308", "#3f1d38"], ["Low Tide", "The Quiet Coast", 201, "#14b8a6", "#082f49"]];
+  const PHOTOS = Array.from({ length: 24 }, (_, i) => { const h = (i * 47) % 360; return `linear-gradient(${(i * 37) % 180}deg,hsl(${h} 60% 55%),hsl(${(h + 50) % 360} 55% 25%))`; });
+  const CHATS: [string, string, string, string[]][] = [["Sam", "Are we still on for Sunday?", "#f97316", ["Lunch Sunday?", "Yes! 1pm at the usual place", "Are we still on for Sunday?"]], ["Family", "Mum: photos from the weekend", "#22c55e", ["Who's bringing dessert?", "Mum: photos from the weekend"]], ["Priya", "Sent the slides over", "#6366f1", ["Can you check the deck?", "Sent the slides over"]], ["Running club", "Thursday 6:30, 8 km", "#ec4899", ["Thursday 6:30, 8 km"]]];
+  const MAIL: [string, string, string][] = [["Bank", "Your December statement", "9:02"], ["Theatre Royal", "Tickets for Saturday", "Yesterday"], ["Priya", "Re: project plan", "Yesterday"], ["Library", "Your reservation is ready", "Mon"]];
+  const EVENTS = [["9:30", "Stand-up", "30 min"], ["12:30", "Lunch with Sam", "1 h"], ["16:00", "Dentist", "45 min"], ["18:30", "Run, 5 km", "40 min"]];
+  const NOTES = [["Shopping", "Oat milk, lemons, rice"], ["Gift ideas", "Headphones for Dad"], ["Trip", "Book trains for the 27th"]];
+  const ALARMS: [string, string, boolean][] = [["6:45", "Weekdays", true], ["8:30", "Weekends", false], ["21:30", "Wind down", true]];
+  const music = { i: 0, t: 62, playing: true };
+  const ALFRED: [string, string, (() => void)?][] = [["Play something calm", "Playing Lantern Hours by The Quiet Coast.", () => { music.i = 0; music.t = 0; music.playing = true; }], ["What's on today?", "Four things: stand-up 9:30, lunch with Sam 12:30, dentist 4pm, a 5 km run at 6:30."], ["Turn off the lights downstairs", "Done. Living room and kitchen lights are off."], ["What did the family decide about Sunday?", "Lunch at 1pm at the usual place. Mum is bringing photos."]];
+  const DESCR: Record<string, string> = { Phone: "Calls and SMS through the modem.", Reading: "Your feeds and newsletters from home, with an end to every list.", Browser: "The web, driven from the Pad.", Podcasts: "Your subscriptions, played from the Pad.", Videos: "Channels you follow, with sponsors skipped. No feed, no autoplay.", Maps: "OpenStreetMap search and routes.", Files: "Your home folder, with trash and undo.", Authenticator: "Two-factor codes from a QR scan.", "Wi-Fi": "Saved networks, joined from the Pad.", Headphones: "Paired Bluetooth devices.", "USB Stick": "Plug the phone into a computer and it becomes a USB drive.", Settings: "Sound, gestures and voice training.", Contacts: "CardDAV contacts, imported from WhatsApp too." };
+
+  type View = { help: string; draw: () => string; tap?: () => void; move?: (dx: number, dy: number) => void; hold?: () => void; back?: () => boolean };
+  let stack: string[] = ["Home"], hl = 9, sub: number | null = null, last = "Music", gone: [string, string, string] | null = null;
+  const alfredLog: [string, string][] = [];
+  const top = () => stack[stack.length - 1];
+  const wrap = (n: number, len: number) => (n + len) % len;
+  const toast = (m: string) => { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout((toast as any).h); (toast as any).h = setTimeout(() => t.classList.remove("on"), 1400); };
+  const list = (rows: string[]) => `<div class="rows">${rows.map((r, i) => `<div class="row${i == hl ? " hl" : ""}">${r}</div>`).join("")}</div>`;
+
+  const V: Record<string, View> = {
+    Home: {
+      help: "Swipe to move the highlight, tap to open.",
+      draw() { const d = new Date(); return `<div class="s"><div class="clock">${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}</div><div class="date">${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div><div class="apps">${APPS.map((a, i) => `<button class="cell${i == hl ? " hl" : ""}" data-i="${i}" aria-label="${a[0]}">${tile(a[0])}<span class="name">${a[0]}</span></button>`).join("")}</div></div>`; },
+      tap() { open(APPS[hl][0]); }, move(dx, dy) { hl = wrap(hl + dx + dy * 4, APPS.length); },
+    },
+    Music: {
+      help: "Tap: play or pause. Left or right: change song. Hold: shuffle.",
+      draw() { const s = SONGS[music.i]; return `<div class="s"><div class="art${music.playing ? "" : " paused"}" style="background:linear-gradient(150deg,${s[3]},${s[4]})">${ICONS.Music}</div><div class="song">${s[0]}</div><div class="artist">${s[1]}</div><div class="prog"><i id="pg"></i></div><div class="times"><span id="el"></span><span>${music.i + 1} of ${SONGS.length}</span><span id="rm"></span></div></div>`; },
+      tap() { music.playing = !music.playing; toast(music.playing ? "Playing" : "Paused"); },
+      move(dx) { if (dx) { music.i = wrap(music.i + dx, SONGS.length); music.t = 0; toast(dx > 0 ? "Next song" : "Previous song"); } },
+      hold() { music.i = (music.i + 2) % SONGS.length; music.t = 0; toast("Shuffle on"); },
+    },
+    Gallery: {
+      help: "Swipe to move, tap to open a photo, then left or right for the next one.",
+      draw() { return sub == null ? `<div class="s"><div class="title">Library</div><div class="photos">${PHOTOS.map((p, i) => `<div class="${i == hl ? "hl" : ""}" style="background:${p}"></div>`).join("")}</div></div>` : `<div class="photo" style="background:${PHOTOS[sub]}"></div>`; },
+      tap() { if (sub == null) sub = hl; },
+      move(dx, dy) { if (sub != null) { if (dx) sub = wrap(sub + dx, PHOTOS.length); } else hl = wrap(hl + dx + dy * 4, PHOTOS.length); },
+      back() { if (sub != null) { hl = sub; sub = null; return true; } return false; },
+    },
+    Texts: {
+      help: "Swipe down to move, tap to open, hold in a chat to send a quick reply.",
+      draw() {
+        if (sub == null) return `<div class="s"><div class="title">Texts</div>${list(CHATS.map((c, i) => `<div class="av" style="background:${c[2]}">${c[0][0]}</div><div class="grow">${c[0]}<small>${esc(c[1])}</small></div>${i < 2 ? '<span class="dot"></span>' : ""}`))}</div>`;
+        const c = CHATS[sub];
+        return `<div class="s"><div class="title">${c[0]}</div><div class="thread">${c[3].map((m, j) => `<div class="bubble ${j % 2 == c[3].length % 2 ? "me" : "them"}">${esc(m)}</div>`).join("")}</div></div>`;
+      },
+      tap() { if (sub == null) sub = hl; }, move(dx, dy) { if (sub == null) hl = wrap(hl + dy + dx, CHATS.length); },
+      hold() { if (sub != null) { CHATS[sub][3].push("On my way"); toast("Sent “On my way”"); } else toast("Open a chat first"); },
+      back() { if (sub != null) { hl = sub; sub = null; return true; } return false; },
+    },
+    Mail: {
+      help: "Swipe down to move, swipe left to archive, hold to undo.",
+      draw() { return `<div class="s"><div class="title">Inbox</div>${MAIL.length ? list(MAIL.map((m) => `<div class="grow">${m[0]}<small>${m[1]}</small></div><small>${m[2]}</small>`)) : '<div class="blank">Inbox zero</div>'}</div>`; },
+      move(dx, dy) { if (!MAIL.length) return; if (dx < 0) { gone = MAIL.splice(hl, 1)[0]; hl = Math.max(0, Math.min(hl, MAIL.length - 1)); toast("Archived. Hold to undo"); } else hl = wrap(hl + dy + dx, MAIL.length); },
+      hold() { if (gone) { MAIL.splice(hl, 0, gone); gone = null; toast("Undone"); } else toast("Nothing to undo"); },
+      tap() { if (MAIL[hl]) toast(MAIL[hl][1]); },
+    },
+    Calendar: {
+      help: "Swipe down through today, tap to set a reminder.",
+      draw() { return `<div class="s"><div class="title">Today</div>${list(EVENTS.map((e) => `<b style="width:4em">${e[0]}</b><div class="grow">${e[1]}<small>${e[2]}</small></div>`))}</div>`; },
+      move(dx, dy) { hl = wrap(hl + dy + dx, EVENTS.length); }, tap() { toast("Reminder set for " + EVENTS[hl][1]); },
+    },
+    Notes: {
+      help: "Swipe down to move, tap to open.",
+      draw() { return `<div class="s"><div class="title">Notes</div>${list(NOTES.map((e) => `<div class="grow">${e[0]}<small>${e[1]}</small></div>`))}</div>`; },
+      move(dx, dy) { hl = wrap(hl + dy + dx, NOTES.length); }, tap() { toast(NOTES[hl][1]); },
+    },
+    Clock: {
+      help: "Swipe down to move, tap to switch an alarm on or off.",
+      draw() { return `<div class="s"><div class="title">Alarms</div>${list(ALARMS.map((a) => `<div class="grow"><span class="big">${a[0]}</span><small>${a[1]}</small></div><span class="sw${a[2] ? " on" : ""}"></span>`))}</div>`; },
+      move(dx, dy) { hl = wrap(hl + dy + dx, ALARMS.length); }, tap() { ALARMS[hl][2] = !ALARMS[hl][2]; toast(ALARMS[hl][2] ? "Alarm on" : "Alarm off"); },
+    },
+    Camera: {
+      help: "Tap to take a photo. Swipe up to leave.",
+      draw() { return `<div class="view"></div><div class="shut" id="shut"></div>`; },
+      tap() { PHOTOS.unshift("linear-gradient(135deg,#64748b,#0b1020)"); toast("Saved to Gallery"); requestAnimationFrame(() => { const s = $("shut"); s.style.transition = "none"; s.style.opacity = ".8"; requestAnimationFrame(() => { s.style.transition = ""; s.style.opacity = "0"; }); }); },
+    },
+    Alfred: {
+      help: "Tap to ask the next question. On the phone you hold the power button and speak.",
+      draw() { return `<div class="s"><div class="title">Alfred</div><div class="thread">${alfredLog.length ? alfredLog.map(([q, a]) => `<div class="bubble me" style="background:#a16207">${q}</div><div class="bubble them">${a}</div>`).join("") : '<div class="blank">Tap the Pad to ask Alfred something</div>'}</div></div>`; },
+      tap() { const x = ALFRED[alfredLog.length % ALFRED.length]; if (alfredLog.length >= 3) alfredLog.shift(); alfredLog.push([x[0], x[1]]); x[2]?.(); },
+    },
+  };
+  const generic = (n: string): View => ({ help: "This app isn't in the web version yet. Swipe up or press Back.", draw: () => `<div class="s"><div class="title">${n}</div><div class="blank"><div>${tile(n)}${DESCR[n] || ""}</div></div></div>` });
+  const view = (n: string) => V[n] || generic(n);
+
+  function open(n: string) { stack.push(n); hl = 0; sub = null; draw(); }
+  function back() { if (view(top()).back?.()) return draw(); if (stack.length > 1) { last = stack.pop()!; hl = Math.max(0, APPS.findIndex((a) => a[0] == last)); sub = null; draw(); } }
+  function home() { if (top() != "Home") last = top(); stack = ["Home"]; hl = Math.max(0, APPS.findIndex((a) => a[0] == last)); sub = null; draw(); }
+  function draw() { const v = view(top()); appEl.innerHTML = v.draw(); $("now").innerHTML = `<b>${top()}</b> · ${v.help}`; tick(); }
+  function act(g: string, dx = 0, dy = 0) {
+    const v = view(top());
+    if (g == "back") return back();
+    if (g == "home") return home();
+    if (g == "tap") v.tap?.();
+    else if (g == "hold") { if (v.hold) v.hold(); else toast("No longer action here"); }
+    else if (g == "move") v.move?.(dx, dy);
+    draw();
+  }
+
+  appEl.addEventListener("click", (e) => { const c = (e.target as HTMLElement).closest(".cell") as HTMLElement | null; if (c) { hl = +c.dataset.i!; open(APPS[hl][0]); } });
+  for (const [k, g] of [["kHome", "home"], ["kBack", "back"]]) { $(k).addEventListener("pointerdown", (e) => e.stopPropagation()); $(k).addEventListener("click", () => { flash(g == "home" ? "Home" : "Back"); act(g); }); }
+
+  const ctx = canvas.getContext("2d")!;
+  type Pt = { x: number; y: number; t: number };
+  let points: Pt[] = [], strokes: { pts: Pt[]; end: number; label: string }[] = [], tracking = false, labelOnly: { text: string; end: number } | null = null;
+  const local = (e: PointerEvent): Pt => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() }; };
+  const flash = (text: string) => { labelOnly = { text, end: performance.now() }; };
+  function paint() {
+    const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1, now = performance.now();
+    if (canvas.width != Math.round(r.width * dpr) || canvas.height != Math.round(r.height * dpr)) { canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    strokes = strokes.filter((s) => now - s.end < 1000);
+    const all = [...strokes.map((s) => ({ ...s, a: 1 - (now - s.end) / 1000, live: false })), ...(tracking ? [{ pts: points, end: now, label: "", a: 1, live: true }] : [])];
+    ctx.lineCap = ctx.lineJoin = "round";
+    for (const s of all) {
+      const p = s.pts; if (!p.length) continue;
+      ctx.strokeStyle = `rgba(234,179,8,${0.85 * s.a})`; ctx.lineWidth = 6;
+      ctx.beginPath(); p.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke();
+      const a = p[0], b = p[p.length - 1];
+      ctx.fillStyle = `rgba(255,255,255,${0.35 * s.a})`; ctx.beginPath(); ctx.arc(a.x, a.y, 9, 0, 7); ctx.fill();
+      ctx.fillStyle = `rgba(234,179,8,${s.a})`; ctx.beginPath(); ctx.arc(b.x, b.y, s.live ? 15 : 8, 0, 7); ctx.fill();
+      if (s.label && s === all[all.length - 1] && !tracking) label(s.label, b, s.a, r.width);
+    }
+    if (labelOnly && now - labelOnly.end < 900) { const pr = pad.getBoundingClientRect(); label(labelOnly.text, { x: pr.left - r.left + pr.width / 2, y: pr.top - r.top + 28, t: 0 }, 1 - (now - labelOnly.end) / 900, r.width, true); }
+    requestAnimationFrame(paint);
+  }
+  function label(text: string, at: Pt, a: number, w: number, centre = false) {
+    ctx.font = "600 14px 'Inter Variable', system-ui, sans-serif";
+    const tw = ctx.measureText(text).width + 20;
+    const x = centre ? at.x - tw / 2 : Math.min(Math.max(at.x - tw / 2, 8), w - tw - 8), y = Math.max(at.y - 44, 44);
+    ctx.fillStyle = `rgba(15,15,20,${0.85 * a})`; ctx.beginPath(); ctx.roundRect(x, y, tw, 28, 14); ctx.fill();
+    ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillText(text, x + 10, y + 19);
+  }
+  requestAnimationFrame(paint);
+
+  let p0: (Pt & { edge: boolean }) | null = null, holdT = 0, held = false;
+  const unit = () => pad.getBoundingClientRect().width / 384;
+  pad.addEventListener("pointerdown", (e) => {
+    pad.setPointerCapture(e.pointerId);
+    const r = pad.getBoundingClientRect();
+    p0 = { ...local(e), edge: e.clientY > r.bottom - r.height * 0.18 };
+    points = [local(e)]; tracking = true; held = false;
+    pad.classList.add("glow");
+    holdT = window.setTimeout(() => { held = true; pad.classList.add("hold"); flash("Hold"); act("hold"); }, 550);
+  });
+  pad.addEventListener("pointermove", (e) => { if (!p0) return; points.push(local(e)); if (Math.hypot(e.clientX - points[0].x - canvas.getBoundingClientRect().left, e.clientY - points[0].y - canvas.getBoundingClientRect().top) > 10) clearTimeout(holdT); });
+  const end = (e: PointerEvent) => {
+    if (!p0) return;
+    clearTimeout(holdT); pad.classList.remove("glow", "hold");
+    const s = p0, q = local(e); p0 = null; tracking = false; points.push(q);
+    const dx = q.x - s.x, dy = q.y - s.y, d = Math.hypot(dx, dy), u = unit(), speed = d / u / Math.max(q.t - s.t, 1);
+    let g = "", text = "";
+    if (held || e.type == "pointercancel") text = "Hold";
+    else if (d < 12 * u) { g = "tap"; text = "Tap"; }
+    else if (Math.abs(dy) > Math.abs(dx)) { g = dy < 0 ? (s.edge ? "home" : "back") : "down"; text = dy < 0 ? (s.edge ? "Up from the edge: Home" : "Swipe up: Back") : "Swipe down"; }
+    else { g = dx > 0 ? "right" : "left"; text = dx > 0 ? "Swipe right" : "Swipe left"; }
+    if (g && g != "tap") text += ` · ${speed.toFixed(2)} u/ms`;
+    strokes = [{ pts: points, end: performance.now(), label: text }];
+    if (g == "tap") act("tap"); else if (g == "home" || g == "back") act(g); else if (g == "down") act("move", 0, 1); else if (g) act("move", g == "right" ? 1 : -1, 0);
+  };
+  pad.addEventListener("pointerup", end);
+  pad.addEventListener("pointercancel", end);
+
+  addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("input,textarea,a")) return;
+    const m: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1] };
+    if (m[e.key]) { e.preventDefault(); act("move", ...m[e.key]); }
+    else if (e.key == "ArrowUp" || e.key == "Backspace") { e.preventDefault(); act("back"); }
+    else if (e.key == "Enter" || e.key == " ") { if (t.closest("button")) return; e.preventDefault(); act("tap"); }
+    else if (e.key == "h" || e.key == "H") act("home");
+  });
+
+  function tick() {
+    const s = SONGS[music.i], f = (v: number) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}`;
+    const pg = document.getElementById("pg");
+    if (pg) { pg.style.width = (music.t / s[2]) * 100 + "%"; $("el").textContent = f(music.t); $("rm").textContent = "-" + f(s[2] - music.t); }
+    const d = new Date(); $("time").textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  setInterval(() => { if (music.playing) { music.t++; if (music.t >= SONGS[music.i][2]) { music.i = (music.i + 1) % SONGS.length; music.t = 0; if (top() == "Music") draw(); } } tick(); }, 1000);
+  draw();
+</script>

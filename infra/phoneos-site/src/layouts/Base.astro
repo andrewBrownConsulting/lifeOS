@@ -1,0 +1,75 @@
+---
+import "@fontsource-variable/inter";
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+const {
+  title,
+  description = "PhoneOS is a phone operating system that feels instant and always shows what the phone is doing. It runs on mainline Linux on the OnePlus 6.",
+} = Astro.props;
+const fullTitle = title ? `${title} · PhoneOS` : "PhoneOS";
+const path = Astro.url.pathname;
+const nav = [
+  { href: "/", label: "PhoneOS" },
+  { href: "/why/", label: "Why not Android" },
+  { href: "/decisions/", label: "Decisions" },
+  { href: "/try/", label: "Try it" },
+];
+---
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0f0f14" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="top">
+      <nav class="wrap" aria-label="Main">
+        {nav.map((n, i) => (
+          <a
+            href={n.href}
+            class:list={[i === 0 && "brand"]}
+            aria-current={(n.href === "/" ? path === "/" : path.startsWith(n.href)) ? "page" : undefined}
+          >{i === 0 && <span class="dot" aria-hidden="true"></span>}{n.label}</a>
+        ))}
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <p>PhoneOS is built by Andy in the UK, on <a href="https://postmarketos.org">postmarketOS</a> and mainline Linux.</p>
+        <p class="quiet">This site has no trackers, no cookies and makes no requests to anyone else.</p>
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  nav { display: flex; align-items: center; gap: 4px 24px; flex-wrap: wrap; padding-block: 14px; font-size: 15px; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover, nav a[aria-current="page"] { color: var(--text); }
+  @media (max-width: 440px) { nav { gap: 4px 16px; font-size: 14px; } }
+  nav .brand { color: var(--text); font-weight: 650; margin-right: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--positive); box-shadow: 0 0 0 3px color-mix(in srgb, var(--positive) 22%, transparent); }
+  .foot { border-top: 1px solid var(--line); padding-block: 40px calc(48px + env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: 15px; }
+  .foot .wrap { display: grid; gap: 6px; }
+  .quiet { font-size: 13px; }
+</style>

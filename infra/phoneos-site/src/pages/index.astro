@@ -1,0 +1,93 @@
+---
+import Base from "../layouts/Base.astro";
+import Phone from "../components/Phone.astro";
+import home from "../assets/screens/home.png";
+import musicNow from "../assets/screens/music-now.png";
+import musicMenu from "../assets/screens/music-menu.png";
+import wifi from "../assets/screens/wifi.png";
+import headphones from "../assets/screens/headphones.png";
+
+const screens = [
+  { src: home, caption: "Home", alt: "Home screen: the time and date, and app icons for Music, Headphones and Wi-Fi. The gesture pad fills the bottom third." },
+  { src: musicNow, caption: "Now playing", alt: "Music now playing: album art, song title and artist, and a progress bar showing the playlist position." },
+  { src: musicMenu, caption: "Playlists", alt: "Music playlists list with track counts, and a mini player showing the current song." },
+  { src: wifi, caption: "Wi-Fi", alt: "Wi-Fi screen: the connected network with signal quality, download and upload speed, band and IP address." },
+  { src: headphones, caption: "Headphones", alt: "Headphones screen: a pair of earbuds with the battery level of each bud and of the case." },
+];
+
+const pillars = [
+  { name: "Own your stuff", id: "own", text: "Your messages, calls, photos, contacts and notes live on HomeOS, the server in your house, and are backed up every night. The phone keeps a full copy, works offline and catches up when it's home. None of it sits in someone else's cloud." },
+  { name: "Control what you see", id: "consume", text: "You choose the sources, not an algorithm. HomeOS fetches your videos, podcasts, articles and books, strips out the ads, sponsor segments and Shorts, and keeps them. Every feed has an end." },
+  { name: "Every chat, one inbox", id: "texts", text: "WhatsApp and SMS in one place, bridged by HomeOS so they keep arriving while the phone sleeps. Leaving WhatsApp's app costs you nothing." },
+  { name: "Gestures for everything", id: "gestures", text: "The bottom third of every screen is a pad that works the same in every app. Swipe up for Back, up from the bottom edge for Home, tap for the screen's action, hold for the longer one." },
+  { name: "AI that's yours", id: "ai", text: "Hold the power button anywhere and talk to Alfred. He can use every app's actions, and he runs on the phone and on HomeOS: hardware you own, not a data centre." },
+  { name: "Open", text: "Mainline Linux and postmarketOS on a 2018 phone that stopped getting Android updates years ago. No Google account, no app store, no ads, no tracking." },
+];
+---
+<Base>
+  <section class="hero">
+    <div class="wrap">
+      <span class="label">PhoneOS and HomeOS</span>
+      <h1>You own your stuff.<br />You control what you see.</h1>
+      <p class="lede">PhoneOS is a Linux phone that works for you, not for an ad market. HomeOS, the server in your house, fetches, cleans and keeps everything you read, watch and listen to, and the phone carries it everywhere, online or off.</p>
+      <ul class="pillar-names" aria-label="The six ideas">
+        {pillars.map((p) => <li><a href={`/why/#${p.id ?? p.name.toLowerCase()}`}>{p.name}</a></li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="screens" aria-label="Screenshots">
+    <div class="rail">
+      {screens.map((s, i) => <Phone src={s.src} alt={s.alt} caption={s.caption} eager={i < 3} />)}
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="pillars">
+        {pillars.map((p) => (
+          <div class="pillar">
+            <h2>{p.name}</h2>
+            <p>{p.text}</p>
+          </div>
+        ))}
+      </div>
+      <p class="more"><a href="/why/">How PhoneOS works, and why it isn't Android</a></p>
+      <p class="more next"><a href="/decisions/">Every decision behind it, and what each one costs</a></p>
+      <p class="more next"><a href="/try/">Try the gesture Pad in your browser</a></p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero { padding-block: clamp(56px, 9vw, 112px) 40px; text-align: center; }
+  .hero .wrap { display: grid; gap: 20px; justify-items: center; }
+  .hero h1 { font-size: clamp(44px, 8vw, 84px); letter-spacing: -0.035em; }
+  .hero .lede { max-width: 46ch; }
+  .pillar-names { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 640px; }
+  .pillar-names a { display: block; padding: 8px 20px; border-radius: 999px; background: var(--surface); border: 1px solid var(--raised); color: var(--text); text-decoration: none; font-weight: 600; }
+  .pillar-names a:hover { border-color: var(--accent); }
+
+  .screens { padding-block: 24px clamp(56px, 9vw, 104px); }
+  .rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(200px, 232px);
+    justify-content: safe center;
+    gap: 24px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px));
+    padding-bottom: 12px;
+    scrollbar-width: thin;
+  }
+  .rail > :global(*) { scroll-snap-align: center; }
+
+  .pillars { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 40px; }
+  .pillar { display: grid; gap: 10px; align-content: start; padding-top: 20px; border-top: 2px solid var(--raised); scroll-margin-top: 80px; }
+  .pillar p { color: var(--secondary); }
+  .more { margin-top: 48px; font-size: 18px; }
+  .more.next { margin-top: 12px; }
+  .more a::after { content: " →"; }
+
+</style>

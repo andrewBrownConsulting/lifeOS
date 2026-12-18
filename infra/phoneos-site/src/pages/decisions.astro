@@ -1,0 +1,439 @@
+---
+import Base from "../layouts/Base.astro";
+
+type Decision = { id: string; title: string; chose: string; why: string; cost?: string; rules: number[] };
+type Branch = { id: string; label: string; heading: string; intro: string; items: Decision[] };
+
+const rules = [
+  { short: "Speed", name: "Performance first", text: "When speed conflicts with a feature, a look or convenience, speed wins. The budgets below are hard limits: a change that breaks one is a bug, fixed before new work." },
+  { short: "Show state", name: "Always show what the phone is doing", text: "Playing, recording, listening, uploading, loading, offline, failing: if it happens, the screen shows it where you're already looking. A state with no visible sign is a bug." },
+  { short: "Any device", name: "A general OS, not a OnePlus 6 OS", text: "The OnePlus 6 is only the first device. Everything that belongs to one phone lives in one place for that phone, never in apps or the interface." },
+  { short: "Usability", name: "Usability rules, for power users", text: "Every screen follows Nielsen's ten usability heuristics: undo instead of “are you sure?”, errors that say what failed and offer a way out, and hints for every gesture." },
+  { short: "Pad", name: "Everything from the pad", text: "Every action in every app can be done with your thumb on the pad alone. Touching the screen above it is a shortcut, never the only way." },
+  { short: "Assistant", name: "The assistant can do everything you can", text: "Each app tells the assistant what it can do. A feature isn't finished until the assistant can use it too." },
+];
+
+const budgets = [
+  ["Every frame", "inside 16.6 ms, with none dropped while a finger is down"],
+  ["A touch", "shows a reaction on the next frame"],
+  ["Opening an app", "drawn on the next frame; animation never delays it"],
+  ["Music", "sound within 300 ms of opening it"],
+  ["Start-up", "Home within 1 s of the system starting"],
+  ["Idle", "about 0% CPU and GPU while nothing changes"],
+];
+
+const branches: Branch[] = [
+  {
+    id: "foundations",
+    label: "Foundations",
+    heading: "What it's built on",
+    intro: "The lowest layers were chosen so PhoneOS could spend its effort on the experience, not on porting Linux.",
+    items: [
+      {
+        id: "postmarketos",
+        title: "postmarketOS and mainline Linux, not Android",
+        chose: "PhoneOS sits on postmarketOS, which already runs the current Linux kernel on the OnePlus 6 with working Wi-Fi, Bluetooth, audio, display, touch and open graphics.",
+        why: "It handles the kernel, firmware and device support, so PhoneOS only has to build what you see and touch. It also means the phone isn't stuck on the kernel it shipped with.",
+        cost: "In time PhoneOS will want its own base, boot and packaging. That's planned, keeping the one-place-per-device rule.",
+        rules: [3],
+      },
+      {
+        id: "rust",
+        title: "Rust and Slint",
+        chose: "Every part of the system is native code in Rust, with the screens described in Slint. The first version, in Qt and QML, has been retired.",
+        why: "No virtual machine, no garbage collector, no runtime to start. Small programs that start fast and draw a frame in a few milliseconds.",
+        rules: [1],
+      },
+      {
+        id: "anywhere",
+        title: "Built to run anywhere",
+        chose: "The same code runs on the phone, in virtual phones on a Mac, and in a web browser.",
+        why: "Features are developed and checked on virtual phones, and anyone can try PhoneOS in a browser. The real phone is kept for speed tests and hardware.",
+        rules: [3],
+      },
+      {
+        id: "gpl",
+        title: "Open source, under the GPL",
+        chose: "PhoneOS is planned for release under the GPL, version 3 or later.",
+        why: "It keeps the system open, and lets it use other GPL work as is, such as LibrePods for AirPods battery and noise control.",
+        rules: [],
+      },
+    ],
+  },
+  {
+    id: "graphics",
+    label: "Graphics",
+    heading: "From the app to the glass, with as little in between as possible",
+    intro: "How pixels get drawn and put on the screen decides how fast the phone feels, so every step was chosen to do less.",
+    items: [
+      {
+        id: "gpu",
+        title: "The GPU, with an open driver",
+        chose: "Everything is drawn on the phone's Adreno GPU through Mesa's open Freedreno driver, using OpenGL ES. Drawing in software counts as a failure, not a fallback.",
+        why: "The GPU draws a full screen in a few milliseconds, and the open driver keeps working on a current kernel without closed vendor code.",
+        rules: [1],
+      },
+      {
+        id: "compositor",
+        title: "Our own small compositor",
+        chose: "One small program, built on Smithay, owns the display and talks straight to the kernel's display driver. Apps hand it finished frames; it puts them on the screen.",
+        why: "A desktop compositor would add memory, start-up time and a slower wake. Ours does only what a phone needs, and beats the earlier single-program shell on touch response and wake.",
+        rules: [1],
+      },
+      {
+        id: "bands",
+        title: "Three bands on every screen",
+        chose: "The status bar at the top and the pad in the bottom third belong to the system. An app only ever draws the middle.",
+        why: "Each app frame has fewer pixels to draw, the pad looks the same everywhere, and no app can cover or change it.",
+        rules: [1, 2, 5],
+      },
+      {
+        id: "planes",
+        title: "Display planes instead of compositing",
+        chose: "The status bar, the app and the pad each go on their own hardware layer of the display, shown straight from the buffer the app drew into. Combining them on the GPU is only the fallback.",
+        why: "No copy and no extra GPU pass on most frames: the display hardware stacks the three bands itself as it sends the picture to the panel.",
+        rules: [1],
+      },
+      {
+        id: "redraw",
+        title: "Draw only when something changes",
+        chose: "Nothing redraws a still screen: no timers, no repainting. Frames are timed to the screen's refresh, only visible windows are drawn, and a hidden app stops drawing altogether.",
+        why: "About 0% CPU and GPU while you read, which is battery you keep. Measured: 0 to 2 frames a minute on an idle Home screen, for the clock.",
+        rules: [1],
+      },
+      {
+        id: "wake",
+        title: "Wake shows the last picture at once",
+        chose: "While asleep the compositor keeps the last frames. On wake it powers the panel and shows them straight away, without waiting for any app to draw again; the clock catches up a frame later.",
+        why: "Pressing power lights the screen in about 18 ms. Turning the panel fully off 5 s after sleep saves power, and is done away from the drawing loop so it never stalls a frame.",
+        rules: [1, 2],
+      },
+      {
+        id: "animation",
+        title: "Animation shows state, never delays it",
+        chose: "Motion is used only to show what changed or what's happening. Every animation starts on the same frame as your touch, can be interrupted at once and stops drawing when nothing moves.",
+        why: "You get the content on the next frame, always. Animation explains; it never makes you wait.",
+        rules: [1, 2],
+      },
+      {
+        id: "theme",
+        title: "One theme, no hard-coded sizes",
+        chose: "Every size, colour, type style and corner sits on a 4-unit grid in one shared theme, and every screen uses the same components. The screen's size and density come from the display.",
+        why: "Every app looks like part of one system, and a new phone with a different screen needs new numbers, not a redesign.",
+        rules: [3, 4],
+      },
+    ],
+  },
+  {
+    id: "architecture",
+    label: "How it's put together",
+    heading: "One process per app, and nothing waits",
+    intro: "Each piece runs on its own, so one can be updated, restarted or crash without taking the others with it.",
+    items: [
+      {
+        id: "processes",
+        title: "Every app is its own program",
+        chose: "Home, Music, Wi-Fi, Headphones, Camera, Gallery and the assistant each run as a separate process, like iOS and Android.",
+        why: "An update or a crash restarts one app, not the whole phone. A crashed app comes back in a second on the screen you left it on.",
+        rules: [1, 4],
+      },
+      {
+        id: "resident",
+        title: "Apps stay open",
+        chose: "Once started, an app stays in memory. Leaving it only hides it, and it stops all its work while hidden.",
+        why: "Opening an app is then just showing it, on the very next frame. Starting one cold would take 150 to 250 ms.",
+        cost: "Memory: about 400 MB for the whole system. The phone has over 3.5 GB to spare, and sharing code between apps is the next saving.",
+        rules: [1],
+      },
+      {
+        id: "pad",
+        title: "The pad is read by the system, not the app",
+        chose: "The compositor recognises every gesture on the pad. Apps say ahead of time what their gestures do, instead of being asked.",
+        why: "No gesture waits for an app to answer, and Home is always one swipe away, even if an app has frozen.",
+        rules: [1, 4, 5],
+      },
+      {
+        id: "music",
+        title: "Music plays from its own service",
+        chose: "Playback runs in a background service. The Music app is only a view of it.",
+        why: "Music keeps playing while the app, the system or even the compositor restarts. Measured: a 1.4 ms gap in the sound when an app restarts.",
+        rules: [1],
+      },
+      {
+        id: "restart",
+        title: "A restart you don't see",
+        chose: "An app's place is kept in memory and saved a second after it changes. A new copy starts with it, and the old one stays on screen until the new one has drawn.",
+        why: "Updating an app on the phone doesn't flash, jump or lose your place. The state never touches storage, so it doesn't wear the flash.",
+        cost: "Your place in each app is kept until the phone restarts, not beyond.",
+        rules: [1, 4],
+      },
+      {
+        id: "protocol",
+        title: "A simple private protocol",
+        chose: "The parts of PhoneOS talk over one private channel with messages defined once in shared code, rather than the desktop's message bus.",
+        why: "A message costs well under a tenth of a millisecond, and if the two ends ever disagree the code doesn't build.",
+        rules: [1],
+      },
+    ],
+  },
+  {
+    id: "assistant",
+    label: "The assistant",
+    heading: "On the phone, and cut off from the network",
+    intro: "The assistant is part of the system, not an app bolted on.",
+    items: [
+      {
+        id: "on-device",
+        title: "Everything runs on the device",
+        chose: "Speech recognition (whisper.cpp), the language model (llama.cpp) and the voice (Piper) all run on the phone. Models are copied over by hand; the phone never downloads them.",
+        why: "What you say never leaves the phone.",
+        cost: "Smaller models than a cloud assistant would use. The model loads when you call it and unloads after three idle minutes, to save memory and battery.",
+        rules: [6],
+      },
+      {
+        id: "firewall",
+        title: "The firewall blocks it",
+        chose: "The assistant runs in its own group, and the firewall drops all of that group's network traffic.",
+        why: "Privacy that doesn't depend on trusting the code. Internet access waits for a browser app.",
+        rules: [6],
+      },
+      {
+        id: "tools",
+        title: "Apps bring their own tools",
+        chose: "Each app declares what the assistant can do with it, like playing a playlist or joining a Wi-Fi network. The assistant owns no features of its own.",
+        why: "A new feature arrives with its tool, so the assistant keeps up with the phone without being changed.",
+        rules: [6],
+      },
+      {
+        id: "power",
+        title: "Hold the power button",
+        chose: "Holding the power button on any screen, even with the screen off, starts listening. The reply appears in the pad.",
+        why: "It's always the same key, and the microphone opens in about 0.14 s.",
+        rules: [1, 2, 6],
+      },
+    ],
+  },
+  {
+    id: "camera",
+    label: "Camera and photos",
+    heading: "Straight from the sensor to your own server",
+    intro: "No vendor camera software and no third-party cloud.",
+    items: [
+      {
+        id: "raw",
+        title: "Raw images from the sensor",
+        chose: "The camera app reads the sensor directly and saves raw DNG files in bursts. Video is encoded on the phone.",
+        why: "No closed camera code, and raw files keep everything the sensor saw for editing later.",
+        rules: [],
+      },
+      {
+        id: "viewfinder",
+        title: "A viewfinder built on the CPU",
+        chose: "Each 4×4 block of the sensor's pixels becomes one viewfinder pixel, colour-balanced through lookup tables, and is handed to the screen only once the last one has been shown.",
+        why: "30 frames a second at about 8 ms each, with frames never piling up behind the interface. A GPU path turned out not to be needed.",
+        rules: [1],
+      },
+      {
+        id: "immich",
+        title: "Photos go to your Immich server",
+        chose: "New photos and videos upload in the background to your own Immich server, grouped as stacks, and are deleted from the phone only once the server's checksum matches.",
+        why: "Your photos are safe and yours, and the phone doesn't fill up. Gallery keeps a 10 GB cache of the newest.",
+        rules: [2],
+      },
+    ],
+  },
+  {
+    id: "testing",
+    label: "How it's checked",
+    heading: "Measured on the phone, every time",
+    intro: "A promise of speed means nothing unless it's measured.",
+    items: [
+      {
+        id: "timed",
+        title: "Every change is timed",
+        chose: "Each change runs a test that drives the real phone with simulated touches and times frames, touch response, app opening, wake, memory and gaps in the music.",
+        why: "The results are kept, so a slower change shows up at once and is fixed before anything else.",
+        rules: [1],
+      },
+      {
+        id: "testing-mode",
+        title: "A testing mode that leaves no trace",
+        chose: "Before a test, the phone saves Wi-Fi, Bluetooth, volume, the page you're on and the song that's playing, then mutes and takes over the touchscreen. Afterwards it puts everything back.",
+        why: "Tests can run on the phone you actually use, and a banner always says when one is running.",
+        rules: [2],
+      },
+    ],
+  },
+];
+
+const count = branches.reduce((n, b) => n + b.items.length, 0);
+---
+<Base title="Decisions" description="The choices behind PhoneOS as a tree: the rules at the root, then what it's built on, graphics, how it's put together, the assistant, the camera and how it's tested.">
+  <section class="intro">
+    <div class="wrap">
+      <span class="label">Decisions</span>
+      <h1>Every choice, and why we made it.</h1>
+      <p class="lede">Six rules sit at the root. Everything else branches from them: {branches.length} areas and {count} decisions, each with its reason and, where there is one, its cost.</p>
+    </div>
+  </section>
+
+  <section class="overview" aria-label="The decision tree">
+    <div class="wrap">
+      <a class="root" href="#rules">
+        <span class="label">Root</span>
+        <b>Six rules</b>
+        <span class="root-rules">{rules.map((r) => <span>{r.short}</span>)}</span>
+      </a>
+      <ul class="tree">
+        {branches.map((b) => (
+          <li>
+            <a class="branch" href={`#${b.id}`}>{b.label}</a>
+            <ul>
+              {b.items.map((d) => <li><a href={`#${d.id}`}>{d.title}</a></li>)}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="rules">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="label">The root</span>
+        <h2>Six rules every decision follows</h2>
+        <p>Speed comes first. The rest say what the phone must always do for you. Each decision below shows the rules it serves.</p>
+      </div>
+      <ol class="rules">
+        {rules.map((r, i) => (
+          <li>
+            <h3><span class="n">{i + 1}</span>{r.name}</h3>
+            <p>{r.text}</p>
+          </li>
+        ))}
+      </ol>
+      <div class="budgets">
+        <h3>What “instant” means</h3>
+        <dl>
+          {budgets.map(([k, v]) => (
+            <div>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="fine">Budgets for the OnePlus 6 and its 60 Hz screen. A new device gets its own numbers, not a new design.</p>
+      </div>
+    </div>
+  </section>
+
+  {branches.map((b, bi) => (
+    <section class="section" id={b.id}>
+      <div class="wrap">
+        <div class="section-head">
+          <span class="label">Branch {bi + 1} · {b.label}</span>
+          <h2>{b.heading}</h2>
+          <p>{b.intro}</p>
+        </div>
+        <ol class="trunk">
+          {b.items.map((d) => (
+            <li id={d.id}>
+              <div class="node">
+                <h3>{d.title}</h3>
+                {d.rules.length > 0 && (
+                  <ul class="serves" aria-label="Serves the rules">
+                    {d.rules.map((n) => <li><a href="#rules">{n} · {rules[n - 1].short}</a></li>)}
+                  </ul>
+                )}
+              </div>
+              <p class="chose">{d.chose}</p>
+              <ul class="leaves">
+                <li class="why"><b>Why</b><p>{d.why}</p></li>
+                {d.cost && <li class="cost"><b>The cost</b><p>{d.cost}</p></li>}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  ))}
+</Base>
+
+<style>
+  .intro { padding-block: clamp(48px, 8vw, 96px) 32px; }
+  .intro .wrap { display: grid; gap: 20px; }
+  .intro h1 { max-width: 20ch; }
+
+  /* Overview tree: root on top, branches as columns, decisions as leaves. */
+  .overview { padding-block: 24px clamp(56px, 9vw, 96px); }
+  .overview .wrap { display: grid; justify-items: center; }
+  .root { display: grid; gap: 6px; justify-items: center; padding: 16px 24px; border-radius: 16px; background: var(--accent); color: #fff; text-decoration: none; text-align: center; }
+  .root .label { color: var(--accent-text); }
+  .root b { font-size: 20px; font-weight: 650; }
+  .root-rules { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 13px; color: var(--accent-text); }
+  .tree { --gap: 16px; list-style: none; margin: 0; padding: 32px 0 0; width: 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); position: relative; }
+  .tree::before { content: ""; position: absolute; top: 0; left: 50%; height: 16px; border-left: 2px solid var(--raised); }
+  .tree > li { position: relative; padding-top: 16px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+  .tree > li::before { content: ""; position: absolute; top: -16px; left: calc(var(--gap) / -2); right: calc(var(--gap) / -2); border-top: 2px solid var(--raised); }
+  .tree > li:first-child::before { left: 50%; }
+  .tree > li:last-child::before { right: 50%; }
+  .tree > li::after { content: ""; position: absolute; top: -16px; left: 50%; height: 32px; border-left: 2px solid var(--raised); }
+  .branch { position: relative; z-index: 1; display: block; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--raised); color: var(--text); font-weight: 600; font-size: 15px; line-height: 1.3; text-align: center; text-decoration: none; }
+  .branch:hover { border-color: var(--accent); }
+  .tree ul { list-style: none; margin: 0 0 0 12px; padding: 0; display: grid; border-left: 2px solid var(--raised); }
+  .tree ul li { position: relative; padding: 5px 0 5px 14px; font-size: 13.5px; line-height: 1.35; }
+  .tree ul li::before { content: ""; position: absolute; left: 0; top: 14px; width: 9px; border-top: 2px solid var(--raised); }
+  .tree ul li:last-child { background: linear-gradient(var(--bg), var(--bg)) -2px 16px / 2px 100% no-repeat; }
+  .tree ul a { color: var(--secondary); text-decoration: none; }
+  .tree ul a:hover { color: var(--text); text-decoration: underline; }
+
+  @media (max-width: 1000px) {
+    .tree { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 40px; }
+    .tree::before, .tree > li::before, .tree > li::after { display: none; }
+    .tree > li { padding-top: 0; }
+  }
+  @media (max-width: 640px) {
+    .overview .wrap { justify-items: stretch; }
+    .tree { grid-template-columns: minmax(0, 1fr); row-gap: 20px; padding-top: 20px; margin-left: 12px; border-left: 2px solid var(--raised); padding-left: 16px; width: auto; }
+    .tree > li::before { display: block; top: 20px; left: -16px; right: auto; width: 14px; }
+    .branch { text-align: left; }
+    .tree > li:last-child { background: linear-gradient(var(--bg), var(--bg)) -18px 21px / 2px calc(100% - 21px) no-repeat; }
+  }
+
+  /* The root rules. */
+  .rules { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 32px 40px; }
+  .rules li { display: grid; gap: 8px; align-content: start; padding-top: 18px; border-top: 2px solid var(--raised); }
+  .rules li:first-child { border-top-color: var(--accent); }
+  .n { font-family: var(--mono); font-size: 14px; color: var(--muted); margin-right: 10px; }
+  .rules p { color: var(--secondary); }
+  .budgets { margin-top: 56px; display: grid; gap: 16px; }
+  .budgets dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .budgets dl div { background: var(--bg); padding: 16px 20px; display: grid; gap: 2px; }
+  .budgets dt { color: var(--text); font-weight: 600; }
+  .budgets dd { margin: 0; color: var(--secondary); font-size: 15px; }
+  .fine { color: var(--muted); font-size: 14px; }
+
+  /* Each branch: a trunk with decisions hanging off it, and why / cost as leaves. */
+  .trunk { list-style: none; margin: 0 0 0 8px; padding: 0 0 0 32px; border-left: 2px solid var(--raised); display: grid; gap: 40px; max-width: 820px; }
+  .trunk > li { position: relative; display: grid; gap: 10px; scroll-margin-top: 72px; }
+  .trunk > li::before { content: ""; position: absolute; left: -33px; top: 13px; width: 14px; border-top: 2px solid var(--raised); }
+  .trunk > li::after { content: ""; position: absolute; left: -20px; top: 8px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--bg); }
+  .trunk > li:last-child::before { box-shadow: -2px 2px 0 0 var(--bg); }
+  .trunk > li:last-child { background: linear-gradient(var(--bg), var(--bg)) -34px 15px / 2px calc(100% - 15px) no-repeat; }
+  .trunk > li:target .node h3 { color: var(--accent-text); }
+  .node { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+  .serves { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .serves a { display: block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--raised); color: var(--muted); font-size: 12px; text-decoration: none; }
+  .serves a:hover { color: var(--text); border-color: var(--accent); }
+  .chose { color: var(--soft); max-width: var(--measure); }
+  .leaves { list-style: none; margin: 4px 0 0 4px; padding: 0 0 0 22px; border-left: 2px solid var(--line); display: grid; gap: 12px; max-width: var(--measure); }
+  .leaves li { position: relative; }
+  .leaves li::before { content: ""; position: absolute; left: -24px; top: 11px; width: 16px; border-top: 2px solid var(--line); }
+  .leaves li:last-child { background: linear-gradient(var(--bg), var(--bg)) -24px 13px / 2px calc(100% - 13px) no-repeat; }
+  .leaves b { display: block; font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+  .leaves p { color: var(--secondary); font-size: 16px; }
+  .why b { color: var(--accent-text); }
+  .cost b { color: var(--amber); }
+
+  section[id] { scroll-margin-top: 64px; }
+</style>
