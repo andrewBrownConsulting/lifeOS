@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>lifeOS: one personal system across your phone and your home</title>
+<meta name="description" content="lifeOS joins PhoneOS, a Linux phone, and HomeOS, the house and home server behind it, in one repo organised by app. No vendor cloud.">
+<meta name="theme-color" content="#0e2f52">
+<link rel="stylesheet" href="style.css">
+<style>.hero .fig{flex:1 1 380px;max-width:640px}.fam li{padding-left:0}.fam li::before{display:none}</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page"><div class="sheet">
+<header class="bar"><span>LIFEOS / ABOUT</span><nav aria-label="Site"><a href="https://andrewbrownconsulting.github.io/HomeOS/">HomeOS</a> · <a href="https://andrewbrownconsulting.github.io/PhoneOS/">PhoneOS</a> · <a href="https://andrewb.site">andrewb.site</a></nav></header>
+<main id="main">
+<div class="hero">
+<div class="intro">
+<p class="lbl">One personal system</p>
+<h1>lifeOS</h1>
+<p class="pitch">Your phone and your home run as one system that you own, with no vendor cloud in between.</p>
+<ol class="points">
+<li><b>01</b><div><strong>Organised by app, not by device</strong><span>Each app has a phone half and, where it needs one, a server half at home. They are built and shipped together.</span></div></li>
+<li><b>02</b><div><strong>Alfred works across both</strong><span>Each app declares its features as tools, so the assistant can act on the phone and on the home server.</span></div></li>
+<li><b>03</b><div><strong>Open, and built to grow</strong><span>Phone and home box first, more devices later. Your data stays in your hands.</span></div></li>
+</ol>
+<div class="actions"><a class="btn main" href="https://andrewbrownconsulting.github.io/HomeOS/">See HomeOS</a><a class="btn" href="https://andrewbrownconsulting.github.io/PhoneOS/">See PhoneOS</a></div>
+</div>
+<figure class="fig">
+<svg viewBox="0 0 780 400" role="img" aria-labelledby="mt md">
+<title id="mt">Map of lifeOS</title>
+<desc id="md">PhoneOS on the left, HomeOS on the right, joined through six apps that have both a phone half and a server half: Alfred, Camera, Music, Podcasts, Texts and Videos. Seventeen more apps run on the phone alone.</desc>
+<rect x="20" y="30" width="180" height="290" rx="10" fill="#09213c" stroke="#cfe6ff" stroke-width="2"/>
+<text x="110" y="62" text-anchor="middle" class="a">PHONEOS</text><text x="110" y="180" text-anchor="middle">phone half</text><text x="110" y="200" text-anchor="middle">Pad, apps, Alfred</text>
+<rect x="580" y="30" width="180" height="290" rx="10" fill="#09213c" stroke="#cfe6ff" stroke-width="2"/>
+<text x="670" y="62" text-anchor="middle" class="a">HOMEOS</text><text x="670" y="180" text-anchor="middle">server half</text><text x="670" y="200" text-anchor="middle">home server, house</text>
+<rect x="300" y="70" width="180" height="34" rx="4" fill="#0e2f52" stroke="#ffd166"/><text x="390" y="92" text-anchor="middle" class="t">Alfred</text><path d="M200 87H300M480 87H580" stroke="#cfe6ff" stroke-width="1.5"/><rect x="300" y="116" width="180" height="34" rx="4" fill="#0e2f52" stroke="#ffd166"/><text x="390" y="138" text-anchor="middle" class="t">Camera</text><path d="M200 133H300M480 133H580" stroke="#cfe6ff" stroke-width="1.5"/><rect x="300" y="162" width="180" height="34" rx="4" fill="#0e2f52" stroke="#ffd166"/><text x="390" y="184" text-anchor="middle" class="t">Music</text><path d="M200 179H300M480 179H580" stroke="#cfe6ff" stroke-width="1.5"/><rect x="300" y="208" width="180" height="34" rx="4" fill="#0e2f52" stroke="#ffd166"/><text x="390" y="230" text-anchor="middle" class="t">Podcasts</text><path d="M200 225H300M480 225H580" stroke="#cfe6ff" stroke-width="1.5"/><rect x="300" y="254" width="180" height="34" rx="4" fill="#0e2f52" stroke="#ffd166"/><text x="390" y="276" text-anchor="middle" class="t">Texts</text><path d="M200 271H300M480 271H580" stroke="#cfe6ff" stroke-width="1.5"/><rect x="300" y="300" width="180" height="34" rx="4" fill="#0e2f52" stroke="#ffd166"/><text x="390" y="322" text-anchor="middle" class="t">Videos</text><path d="M200 317H300M480 317H580" stroke="#cfe6ff" stroke-width="1.5"/>
+<text x="390" y="50" text-anchor="middle">six shared apps</text>
+<text x="390" y="352" text-anchor="middle" class="t">17 more apps have no server half in the repo yet</text>
+<text x="390" y="378" text-anchor="middle">no vendor cloud in the middle</text>
+</svg>
+<figcaption>Two halves of one system, joined through the apps they share.</figcaption>
+</figure>
+</div>
+
+<div class="depth">
+<p class="lbl">For more depth</p>
+
+<section id="layout">
+<h2><small>A</small>The repo, in plain words</h2>
+<ul class="list">
+<li><strong>apps</strong>: one folder per app, with a <code>phone</code> half and, where there is one, a <code>server</code> half. 23 apps today.</li>
+<li><strong>os</strong>: the PhoneOS core: the Pad, status bar, session, keyboard, dev scripts and tests.</li>
+<li><strong>infra</strong>: the HomeOS landing page, the storage remount and other server plumbing.</li>
+<li><strong>house</strong>: Home Assistant and the TV tool, kept as linked sub-repos.</li>
+<li><strong>docs</strong>: mission, roadmap, wishlist, testing and designs.</li>
+</ul>
+</section>
+
+<section id="app">
+<h2><small>B</small>How one app is organised</h2>
+<p>Videos is the pilot. The same shape is the target for every app.</p>
+<ul class="list">
+<li><strong>Phone half.</strong> A Python and GTK4 app for the phone, driven by the Pad.</li>
+<li><strong>Server half.</strong> mediaOS, a service on the home server that fetches the channels you follow, cuts out sponsor segments, and writes a short plain summary of each video.</li>
+<li><strong>Alfred tools.</strong> A tools file declares nine actions, such as finding, playing, saving and summarising videos, so you can ask for them by voice.</li>
+<li><strong>A contract</strong> between the halves is planned for each app; none is written yet.</li>
+</ul>
+</section>
+
+<section id="apps">
+<h2><small>C</small>The apps</h2>
+<p>Six have both halves. The rest run on the phone alone, for now.</p>
+<ul class="apps" aria-label="Apps with a server half">
+<li>Alfred</li><li>Camera</li><li>Music</li><li>Podcasts</li><li>Texts</li><li>Videos</li>
+</ul>
+<ul class="apps" aria-label="Phone-only apps">
+<li>Agenda</li><li>Authenticator</li><li>Browser</li><li>Clock</li><li>Contacts</li><li>Files</li><li>Gallery</li><li>Headphones</li><li>Home</li><li>Mail</li><li>Maps</li><li>Notes</li><li>Phone</li><li>Reading</li><li>Settings</li><li>USB Stick</li><li>Wifi</li>
+</ul>
+</section>
+
+<section id="family">
+<h2><small>D</small>The family of projects</h2>
+<ul class="list fam">
+<li><strong><a href="https://andrewbrownconsulting.github.io/PhoneOS/">PhoneOS</a></strong>: the Linux phone, with its gesture Pad and assistant.</li>
+<li><strong><a href="https://andrewbrownconsulting.github.io/HomeOS/">HomeOS</a></strong>: the house and the home server behind the phone, including mediaOS.</li>
+<li><strong>lifeOS</strong>: this page. The one repo that unites the two.</li>
+</ul>
+</section>
+
+<section id="next">
+<h2><small>E</small>What is next</h2>
+<p>From the roadmap. None of this is done yet.</p>
+<ul class="list">
+<li>One secure way for the phone to reach the home server, at home and away.</li>
+<li>A contract and one deploy script per app, so a single command ships both halves.</li>
+<li>Videos: keep settings and history on the server, so the phone and the web share one daily mix.</li>
+<li>Move the paired apps into the layout: Gallery with Immich, Camera, Music and Alfred.</li>
+<li>Link the half-paired apps: Home with Home Assistant, Mail with a mail server, Texts and Contacts through Matrix.</li>
+<li>Fill the gaps with off-the-shelf servers: calendar and contacts, podcasts, notes and files. Maps comes last.</li>
+</ul>
+</section>
+
+<section id="who">
+<h2><small>F</small>Who built it</h2>
+<p>Built by Andrew Brown. More of my work is at <a href="https://andrewb.site">andrewb.site</a>.</p>
+<div class="actions"><a class="btn main" href="https://andrewbrownconsulting.github.io/HomeOS/">See HomeOS</a><a class="btn" href="https://andrewbrownconsulting.github.io/PhoneOS/">See PhoneOS</a></div>
+</section>
+</div>
+</main>
+<footer class="foot">lifeOS is a work in progress. Fonts: IBM Plex Mono and Space Grotesk, SIL Open Font License.</footer>
+</div></div>
+</body>
+</html>
